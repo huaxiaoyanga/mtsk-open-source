@@ -117,7 +117,7 @@ struct SearchView<Detail: View>: View {
                 .padding(.bottom, AppSpacing.extraLarge)
             }
         }
-        .compatibleNavigationDestination(item: $activeDetailItem, destination: detailFactory)
+        .modifier(SearchDetailPush(item: $activeDetailItem, detailFactory: detailFactory))
         .background((InkPaper.pageCanvas).ignoresSafeArea())
         .hidesNavigationBarCompat()
         .sheet(item: $selectedOriginsBook, onDismiss: {
@@ -949,7 +949,7 @@ private struct SearchOriginsSheet<Detail: View>: View {
                     Text("可选书源来源（共 \(candidates.count) 个）")
                 }
             }
-            .compatibleNavigationDestination(item: $selectedCandidate, destination: detailFactory)
+            .modifier(SearchDetailPush(item: $selectedCandidate, detailFactory: detailFactory))
             .listStyle(.insetGrouped)
             .navigationTitle("选择书源")
             .navigationBarTitleDisplayMode(.inline)
@@ -960,6 +960,46 @@ private struct SearchOriginsSheet<Detail: View>: View {
                     }
                 }
             }
+        }
+    }
+}
+
+/// iOS 16 的搜索结果页是「根页面 push 出来的页面」。在这个页面里再挂一个
+/// `navigationDestination(isPresented:)`，iOS 16 上会出现绑定已置位但详情不 push
+/// 的情况——表现就是搜索结果出来了，点书没反应。改用仓库里 iOS 15 分支一直在用的
+/// `NavigationLink(isActive:)` 路径；iOS 17+ 保持 `navigationDestination` 不变。
+private struct SearchDetailPush<Detail: View>: ViewModifier {
+    @Binding var item: SearchBookItem?
+    let detailFactory: (SearchBookItem) -> Detail
+
+    func body(content: Content) -> some View {
+        if #available(iOS 17.0, *) {
+            content.navigationDestination(item: $item) { value in
+                detailFactory(value)
+            }
+        } else {
+            content.background(
+                NavigationLink(
+                    destination: Group {
+                        if let value = item {
+                            detailFactory(value)
+                        } else {
+                            EmptyView()
+                        }
+                    },
+                    isActive: Binding(
+                        get: { item != nil },
+                        set: { active in
+                            if !active { item = nil }
+                        }
+                    )
+                ) {
+                    EmptyView()
+                }
+                .frame(width: 0, height: 0)
+                .opacity(0)
+                .allowsHitTesting(false)
+            )
         }
     }
 }
