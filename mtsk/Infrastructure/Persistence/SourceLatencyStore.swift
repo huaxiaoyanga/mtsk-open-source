@@ -54,7 +54,7 @@ final class SourceLatencyStore: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         loadIfNeeded()
-        return cache[trimmed]
+        return cache?[trimmed]
     }
 
     func latencies(for aliases: [String]) -> [String: Int] {
@@ -64,7 +64,7 @@ final class SourceLatencyStore: @unchecked Sendable {
         var result: [String: Int] = [:]
         for alias in aliases {
             let trimmed = alias.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !trimmed.isEmpty, let value = cache[trimmed] {
+            if !trimmed.isEmpty, let value = cache?[trimmed] {
                 result[trimmed] = value
             }
         }
@@ -79,12 +79,12 @@ final class SourceLatencyStore: @unchecked Sendable {
         lock.lock()
         loadIfNeeded()
         let next: Int
-        if let previous = cache[trimmed] {
+        if let previous = cache?[trimmed] {
             next = max(1, Int((Double(previous) * 0.7 + Double(sample) * 0.3).rounded()))
         } else {
             next = sample
         }
-        cache[trimmed] = next
+        cache?[trimmed] = next
         defaults.set(next, forKey: prefix + trimmed)
         lock.unlock()
     }
