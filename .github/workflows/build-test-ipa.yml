@@ -10,6 +10,10 @@ on:
       - codex/ios16-search-and-slow-source-20261214
   workflow_dispatch:
 
+concurrency:
+  group: ipa-${{ github.sha }}
+  cancel-in-progress: false
+
 jobs:
   build:
     runs-on: macos-14
