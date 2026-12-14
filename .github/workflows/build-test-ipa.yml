@@ -5,6 +5,9 @@ name: Build test IPA (unsigned)
 # 用法：把分支推上去 → Actions → Build test IPA (unsigned) → Run workflow → 下载 artifact。
 
 on:
+  push:
+    branches:
+      - codex/ios16-search-and-slow-source-20261214
   workflow_dispatch:
 
 jobs:
