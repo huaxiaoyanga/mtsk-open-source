@@ -166,10 +166,16 @@ enum SearchSchedulingPolicy {
     /// 一个源最多等多久。真机实测（10-28，906 源搜「斗破」）：成功的 285 个香色源里只有 1 个超过 8 秒，
     /// 而 106 个跑满 20 秒后被取消、一条结果都没有，白占了 81% 的并发名额时间。
     /// 全局搜索里普通源只等 10 秒；WebView 要先加载页面，单源搜索是用户点名要的，这两种仍按原来的 15–20 秒。
-    static func perSourceTimeout(requestTimeout: TimeInterval, isSingleSource: Bool, usesWebView: Bool) -> TimeInterval {
+    static func perSourceTimeout(
+        requestTimeout: TimeInterval,
+        isSingleSource: Bool,
+        usesWebView: Bool,
+        latencyMs: Int? = nil
+    ) -> TimeInterval {
         let patient = max(min(requestTimeout, 20), 15)
         if isSingleSource || usesWebView { return patient }
-        return min(patient, 10)
+        // 全局搜索：已知很快的源 8 秒就放行，慢源仍按原来的 10 秒，不因一次慢就掐断。
+        return SourceLatencyPolicy.adaptedTimeout(min(patient, 10), latencyMs: latencyMs)
     }
 
     /// 失败报告的前缀：`[blocked]` 被拦、`[empty]` 站点正常但没搜到、其余 `[fail]`。
@@ -191,11 +197,26 @@ enum SearchSchedulingPolicy {
 
     /// 排序：权重 → 用过的次数 → 名字；连续失败到阈值的源（站点管理里已标红）整体排到最后，
     /// 只是晚点轮到，不跳过——要不要停用由用户决定。
-    static func rank<Source: SearchRankable>(_ sources: [Source], usage: [String: Int], flagged: Set<String> = []) -> [Source] {
+    static func rank<Source: SearchRankable>(
+        _ sources: [Source],
+        usage: [String: Int],
+        flagged: Set<String> = [],
+        latencies: [String: Int] = [:]
+    ) -> [Source] {
         // Normalize once per source, rather than rematerializing a full source
         // (including its scripts) for every sort comparison.
-        sources.map { (source: $0, alias: $0.searchRankAlias, weight: $0.searchRankWeight, flagged: flagged.contains($0.searchRankAlias)) }.sorted {
+        sources.map {
+            (
+                source: $0,
+                alias: $0.searchRankAlias,
+                weight: $0.searchRankWeight,
+                flagged: flagged.contains($0.searchRankAlias),
+                speed: SourceLatencyPolicy.speed(for: latencies[$0.searchRankAlias]).rawValue
+            )
+        }.sorted {
             if $0.flagged != $1.flagged { return !$0.flagged }
+            // 慢源仍会跑，只是晚点排队：一个慢站不该长期占住前面的并发名额。
+            if $0.speed != $1.speed { return $0.speed < $1.speed }
             if $0.weight != $1.weight { return $0.weight > $1.weight }
             let lhsUsage = usage[$0.alias, default: 0]
             let rhsUsage = usage[$1.alias, default: 0]
@@ -218,6 +239,8 @@ struct SearchBooksUseCase {
     private let healthStore: SourceSearchHealthStore?
     /// 记下哪些源的结果完全一样（同一个站换了域名），供站点管理提示「每组留一个」。nil 时不记。
     private let mirrorStore: SourceMirrorStore?
+    /// 成功请求的耗时记忆：慢源排后面，快源早释放名额。失败/超时不写。
+    private let latencyStore: SourceLatencyStore
 
     init(
         environment: AppEnvironment,
@@ -228,7 +251,8 @@ struct SearchBooksUseCase {
         progressRepository: (any ProgressRepositoryProtocol)? = nil,
         userDefaults: UserDefaults = .standard,
         healthStore: SourceSearchHealthStore? = nil,
-        mirrorStore: SourceMirrorStore? = nil
+        mirrorStore: SourceMirrorStore? = nil,
+        latencyStore: SourceLatencyStore = .shared
     ) {
         self.environment = environment
         self.sourceRepository = sourceRepository
@@ -239,6 +263,7 @@ struct SearchBooksUseCase {
         self.userDefaults = userDefaults
         self.healthStore = healthStore
         self.mirrorStore = mirrorStore
+        self.latencyStore = latencyStore
     }
 
     /// 获取所有启用书源中出现过的可用分组列表
@@ -353,8 +378,9 @@ struct SearchBooksUseCase {
             }
         }
         try Task.checkCancellation()
+        let latencies = latencyStore.latencies(for: executionPool.map(\.alias))
         let rankedSources = SearchSchedulingPolicy.rank(
-            executionPool, usage: usage, flagged: healthStore?.flaggedAliases() ?? []
+            executionPool, usage: usage, flagged: healthStore?.flaggedAliases() ?? [], latencies: latencies
         )
             .filter { !excludingSourceIDs.contains($0.alias) }
         if rankedSources.isEmpty {
@@ -418,7 +444,8 @@ struct SearchBooksUseCase {
                 let timeout = SearchSchedulingPolicy.perSourceTimeout(
                     requestTimeout: environment.requestTimeout,
                     isSingleSource: isSingleSourceSearch,
-                    usesWebView: lanes[laneIndex].kind == .webView
+                    usesWebView: lanes[laneIndex].kind == .webView,
+                    latencyMs: latencies[source.alias]
                 )
                 group.addTask {
                     do {
@@ -493,6 +520,9 @@ struct SearchBooksUseCase {
                 let filtered = Self.applyPerSourceFilter(result.items, keyword: trimmed, mode: resultFilter)
                 accumulatedRawItems.append(contentsOf: filtered)
                 allReports.append(result.report)
+                if result.report.success, result.report.elapsedMs > 0 {
+                    latencyStore.record(alias: result.report.sourceID, elapsedMs: result.report.elapsedMs)
+                }
                 if !result.items.isEmpty {
                     hasAnySuccess = true
                 }
