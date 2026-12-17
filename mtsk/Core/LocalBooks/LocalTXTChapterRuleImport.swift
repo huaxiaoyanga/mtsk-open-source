@@ -1,0 +1,34 @@
+import Foundation
+
+struct LocalTXTChapterRuleImport: Identifiable {
+    struct Rule: Identifiable {
+        let id = UUID()
+        let name: String
+        let pattern: String
+        let replacement: String
+    }
+
+    let id = UUID()
+    let rules: [Rule]
+    let skippedCount: Int
+
+    static func decode(_ data: Data) throws -> Self {
+        guard data.count <= ReaderFilterURLImporter.maxPayloadBytes else {
+            throw LocalBookImportError.invalid("规则文件过大。")
+        }
+        let json = try JSONSerialization.jsonObject(with: data)
+        let items = (json as? [Any]) ?? [json]
+        let rules = items.compactMap { item -> Rule? in
+            guard let entry = item as? [String: Any],
+                  let pattern = entry["rule"] as? String, !pattern.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  pattern.utf16.count <= 1024, entry["enable"] as? Bool != false,
+                  (try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive])) != nil else { return nil }
+            let replacement = entry["replacement"] as? String ?? ""
+            guard replacement.utf16.count <= 1024 else { return nil }
+            return Rule(name: (entry["name"] as? String)?.nonEmptySingleLine ?? pattern,
+                        pattern: pattern, replacement: replacement)
+        }
+        guard !rules.isEmpty else { throw LocalBookImportError.invalid("文件中没有可用的 Legado TXT 目录规则。") }
+        return Self(rules: rules, skippedCount: items.count - rules.count)
+    }
+}

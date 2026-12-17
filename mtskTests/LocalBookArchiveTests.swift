@@ -1,0 +1,131 @@
+import Foundation
+import Testing
+import LibArchiveKit
+@testable import mtsk
+
+@Suite("Local library archive and XBS related words")
+struct LocalBookArchiveTests {
+    @Test func crc32MatchesTheStandardCheckValue() {
+        #expect(StreamingCRC32.checksum(Data("123456789".utf8)) == 0xCBF43926)
+    }
+
+    @Test func exportWritesAZipThatLibArchiveReadsBack() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("localbooks-test-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let id = String(repeating: "a", count: 64)
+        let bookDirectory = root.appendingPathComponent(id, isDirectory: true)
+        try FileManager.default.createDirectory(at: bookDirectory, withIntermediateDirectories: true)
+        let original = Data((0..<3_000_000).map { UInt8(truncatingIfNeeded: $0 &* 31) })
+        try original.write(to: bookDirectory.appendingPathComponent("original.txt"))
+        try Data("cover".utf8).write(to: bookDirectory.appendingPathComponent("custom-cover-x.jpg"))
+        var book = LocalBook(id: id, title: "改过的书名", author: "", format: .txt, chapters: [], navigation: [],
+                             coverPath: nil, importedAt: Date(timeIntervalSince1970: 100))
+        book.customCoverPath = "custom-cover-x.jpg"
+        book.chapterIndex = 7
+        book.txtChapterPattern = "^第.+章$"
+        let missing = LocalBook(id: String(repeating: "b", count: 64), title: "原文件丢了", author: "", format: .epub,
+                                chapters: [], navigation: [], coverPath: nil, importedAt: Date())
+
+        let zip = try LocalBookArchive.export(books: [book, missing], root: root, to: root)
+        let extracted = root.appendingPathComponent("extracted", isDirectory: true)
+        try LibArchiveReader.shared.extractPublication(archivePath: zip.path, to: extracted,
+                                                      maximumBytes: 100_000_000, maximumEntryBytes: 50_000_000, maximumEntries: 10)
+
+        #expect(try Data(contentsOf: extracted.appendingPathComponent("books/\(id)/original.txt")) == original)
+        #expect(FileManager.default.fileExists(atPath: extracted.appendingPathComponent("books/\(id)/cover/custom-cover-x.jpg").path))
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let manifest = try decoder.decode(LocalBookArchiveManifest.self,
+                                          from: Data(contentsOf: extracted.appendingPathComponent("manifest.json")))
+        #expect(manifest.books.map(\.id) == [id], "没有原文件的书不导出")
+        #expect(manifest.books.first?.chapterIndex == 7)
+        #expect(manifest.books.first?.txtChapterPattern == "^第.+章$")
+    }
+
+    @Test func extractionAcceptsDirectoryAliasesAndRejectsEscapes() throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent("archive-path-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: base) }
+        let actual = base.appendingPathComponent("actual", isDirectory: true)
+        let alias = base.appendingPathComponent("alias", isDirectory: true)
+        try FileManager.default.createDirectory(at: actual, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: actual)
+        let archive = base.appendingPathComponent("fixture.zip")
+        var writer = try StoredZipWriter(url: archive)
+        try writer.add(name: "manifest.json", data: Data("{}".utf8))
+        try writer.finish()
+        try LibArchiveReader.shared.extractPublication(archivePath: archive.path, to: alias)
+        #expect(try Data(contentsOf: actual.appendingPathComponent("manifest.json")) == Data("{}".utf8))
+
+        for name in ["../escaped.txt", "nested/../../escaped.txt", "../actual-sibling/escaped.txt", "/escaped.txt"] {
+            let zip = base.appendingPathComponent("unsafe-\(UUID().uuidString).zip")
+            var writer = try StoredZipWriter(url: zip)
+            try writer.add(name: name, data: Data("must not escape".utf8))
+            try writer.finish()
+            #expect(throws: (any Error).self) {
+                try LibArchiveReader.shared.extractPublication(archivePath: zip.path, to: alias)
+            }
+        }
+        let outside = base.appendingPathComponent("outside", isDirectory: true)
+        try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: actual.appendingPathComponent("linked"), withDestinationURL: outside)
+        let linked = base.appendingPathComponent("linked.zip")
+        var linkedWriter = try StoredZipWriter(url: linked)
+        try linkedWriter.add(name: "linked/escaped.txt", data: Data("must not escape".utf8))
+        try linkedWriter.finish()
+        #expect(throws: (any Error).self) {
+            try LibArchiveReader.shared.extractPublication(archivePath: linked.path, to: alias)
+        }
+        #expect(!FileManager.default.fileExists(atPath: outside.appendingPathComponent("escaped.txt").path))
+        #expect(!FileManager.default.fileExists(atPath: base.appendingPathComponent("escaped.txt").path))
+    }
+
+    @Test func relatedWordsAcceptStringsTitlesAndAListWrapper() {
+        #expect(XBSKernelService.relatedWords(from: ["斗罗", " 斗破 ", "斗罗", ""]) == ["斗罗", "斗破"])
+        #expect(XBSKernelService.relatedWords(from: ["list": [["title": "剑来"], ["title": "雪中"]]]) == ["剑来", "雪中"])
+        #expect(XBSKernelService.relatedWords(from: nil).isEmpty)
+    }
+
+    @MainActor
+    @Test func exportedLibraryRestoresTitleChapterRuleAndPosition() async throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent("localbooks-rt-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: base) }
+        try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+        let text = (1...6).map { "第\($0)章 标题\n" + String(repeating: "正文第\($0)章。", count: 40) }.joined(separator: "\n")
+        let source = base.appendingPathComponent("原名.txt")
+        try Data(text.utf8).write(to: source)
+
+        let original = LocalBookLibrary(rootURL: base.appendingPathComponent("A", isDirectory: true))
+        await original.load()
+        try await original.importFile(source)
+        let id = try #require(original.books.first?.id)
+        try await original.edit(id: id, title: "改过的书名", coverData: nil, removeCustomCover: false)
+        // 自定义目录规则会把章节重建到新的 catalog-<UUID> 目录：恢复后旧路径不存在。
+        try await original.rebuildTXTChapters(id: id, pattern: "^第\\d章.*$")
+        let originalPath = try #require(original.books.first?.chapters[3].path)
+        await original.saveProgress(id: id, chapter: 3, progression: 0.5, resourcePath: originalPath, comicPageOffset: 0.37, refreshShelf: true)
+
+        let zip = try LocalBookArchive.export(books: original.books, root: original.rootURL, to: base)
+
+        let restoredLibrary = LocalBookLibrary(rootURL: base.appendingPathComponent("B", isDirectory: true))
+        let result = try await LocalBookArchive.restore(from: zip, into: restoredLibrary)
+        #expect(result == LocalBookArchiveRestoreResult(restored: 1, skippedExisting: 0, failed: []))
+        let restored = try #require(restoredLibrary.books.first { $0.id == id })
+        #expect(restored.title == "改过的书名")
+        #expect(restored.chapterIndex == 3)
+        #expect(restored.progression == 0.5)
+        #expect(restored.comicPageOffset == 0.37)
+        #expect(restored.txtChapterPattern == "^第\\d章.*$")
+        let restoredPath = try #require(restored.lastResourcePath)
+        #expect(restoredPath == restored.chapters[3].path)
+        let directory = restoredLibrary.rootURL.appendingPathComponent(id, isDirectory: true)
+        let contents = directory.appendingPathComponent("contents", isDirectory: true)
+        #expect(try LocalBookNavigationTarget.resolve(restoredPath, book: restored, root: contents) == .chapter(3))
+        let reader = LocalBookPublicationReader(book: restored, directoryURL: directory)
+        let chapter = try await reader.chapter(at: 3)
+        #expect(chapter.path == restoredPath)
+        #expect(!chapter.text.isEmpty, "恢复后的阅读位置要指向新书库里可读取的正文章节")
+
+        let again = try await LocalBookArchive.restore(from: zip, into: restoredLibrary)
+        #expect(again.skippedExisting == 1, "已在书库里的书保留本地")
+    }
+}

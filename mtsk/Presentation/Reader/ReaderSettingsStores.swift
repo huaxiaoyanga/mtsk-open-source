@@ -1,0 +1,2136 @@
+//
+//  ReaderSettingsStores.swift
+//  mtsk
+//
+//  Created by Codex on 2026/5/11.
+//
+
+import Combine
+import Foundation
+import enum SwiftUI.ColorScheme
+#if canImport(UIKit)
+import UIKit
+#endif
+
+struct ReaderTypographySettings: Hashable, Sendable {
+    let headIndentCharacters: Double
+    let fontWeight: Double
+    let wordSpacing: Double
+    let paragraphSpacing: Double
+    let titleWordSpacing: Double
+    let titleLineSpacing: Double
+    let titleParagraphSpacing: Double
+    let titleFontWeight: Double
+    let titleFontSizeOffset: Double
+    var titleAlignmentRaw: Int = 0
+
+    static let standardReader = ReaderTypographySettings(
+        headIndentCharacters: 2,
+        fontWeight: 0,
+        wordSpacing: 0,
+        paragraphSpacing: 14,
+        titleWordSpacing: 0,
+        titleLineSpacing: 10,
+        titleParagraphSpacing: ReaderTypographyLimits.defaultTitleParagraphSpacing,
+        titleFontWeight: 3,
+        titleFontSizeOffset: 1
+    )
+
+    var cacheSignature: String {
+        [
+            Self.signatureComponent(headIndentCharacters),
+            Self.signatureComponent(fontWeight),
+            Self.signatureComponent(wordSpacing),
+            Self.signatureComponent(paragraphSpacing),
+            Self.signatureComponent(titleWordSpacing),
+            Self.signatureComponent(titleLineSpacing),
+            Self.signatureComponent(titleParagraphSpacing),
+            Self.signatureComponent(titleFontWeight),
+            Self.signatureComponent(titleFontSizeOffset),
+            String(titleAlignmentRaw)
+        ].joined(separator: ",")
+    }
+
+    private static func signatureComponent(_ value: Double) -> String {
+        guard value.isFinite else { return "invalid" }
+        return String(Int((value * 10).rounded()))
+    }
+}
+
+struct ReaderLayoutPreset: Identifiable, Hashable, Sendable {
+    /// Stored picker value: justified body text, with a natural-aligned final line.
+    static let defaultAlignmentRaw = 3
+    enum DeviceClass: Sendable {
+        case phone
+        case notch
+        case pad
+    }
+
+    let id: String
+    let title: String
+    let lineSpacing: Double
+    let paragraphSpacing: Double
+    let horizontalMargin: Double
+    let topMargin: Double
+    let bottomMargin: Double
+    let widgetLeft: Double
+    let widgetRight: Double
+    let widgetBottom: Double
+    let widgetTitleLeft: Double
+    let widgetTitleTop: Double
+    let typography: ReaderTypographySettings
+    let alignmentRaw = Self.defaultAlignmentRaw
+
+    static func presets(for deviceClass: DeviceClass) -> [ReaderLayoutPreset] {
+        switch deviceClass {
+        case .phone:
+            return phonePresets
+        case .notch:
+            return notchPresets
+        case .pad:
+            return padPresets
+        }
+    }
+
+    static func preset(id: String, deviceClass: DeviceClass) -> ReaderLayoutPreset {
+        let presets = presets(for: deviceClass)
+        return presets.first(where: { $0.id == id }) ?? presets[0]
+    }
+
+    /// 上/下边距是「在状态栏、页眉标题和页脚之外再留的空白」（不是到屏幕边的距离），默认不额外留。
+    /// 页眉上边距与页脚下边距均改为「相对默认安全基准位置的偏移」，0 表示贴齐默认安全位置。
+    private static let phonePresets: [ReaderLayoutPreset] = [
+        make(id: "default1", title: "默认排版", lineSpacing: 10, paragraphSpacing: 14, horizontalMargin: 20, topMargin: 0, bottomMargin: 0, widgetBottom: 0, widgetTitleTop: 0),
+        make(id: "default2", title: "默认排版紧凑", lineSpacing: 6, paragraphSpacing: 10, horizontalMargin: 20, topMargin: 0, bottomMargin: 0, widgetBottom: 0, widgetTitleTop: 0),
+        make(id: "default3", title: "默认排版宽松", lineSpacing: 14, paragraphSpacing: 18, horizontalMargin: 20, topMargin: 0, bottomMargin: 0, widgetBottom: 0, widgetTitleTop: 0)
+    ]
+
+    private static let notchPresets: [ReaderLayoutPreset] = [
+        make(id: "default1", title: "默认排版", lineSpacing: 10, paragraphSpacing: 14, horizontalMargin: 20, topMargin: 0, bottomMargin: 0, widgetBottom: 0, widgetTitleTop: 0),
+        make(id: "default2", title: "默认排版紧凑", lineSpacing: 6, paragraphSpacing: 10, horizontalMargin: 20, topMargin: 0, bottomMargin: 0, widgetBottom: 0, widgetTitleTop: 0),
+        make(id: "default3", title: "默认排版宽松", lineSpacing: 14, paragraphSpacing: 18, horizontalMargin: 20, topMargin: 0, bottomMargin: 0, widgetBottom: 0, widgetTitleTop: 0)
+    ]
+
+    private static let padPresets: [ReaderLayoutPreset] = [
+        make(id: "default1", title: "默认排版", lineSpacing: 10, paragraphSpacing: 14, horizontalMargin: 72, topMargin: 0, bottomMargin: 0, widgetBottom: 0, widgetTitleTop: 0),
+        make(id: "default2", title: "默认排版紧凑", lineSpacing: 6, paragraphSpacing: 10, horizontalMargin: 72, topMargin: 0, bottomMargin: 0, widgetBottom: 0, widgetTitleTop: 0),
+        make(id: "default3", title: "默认排版宽松", lineSpacing: 14, paragraphSpacing: 18, horizontalMargin: 72, topMargin: 0, bottomMargin: 0, widgetBottom: 0, widgetTitleTop: 0)
+    ]
+
+    private static func make(
+        id: String,
+        title: String,
+        lineSpacing: Double,
+        paragraphSpacing: Double,
+        horizontalMargin: Double,
+        topMargin: Double,
+        bottomMargin: Double,
+        widgetBottom: Double,
+        widgetTitleTop: Double
+    ) -> ReaderLayoutPreset {
+        ReaderLayoutPreset(
+            id: id,
+            title: title,
+            lineSpacing: lineSpacing,
+            paragraphSpacing: paragraphSpacing,
+            horizontalMargin: horizontalMargin,
+            topMargin: topMargin,
+            bottomMargin: bottomMargin,
+            widgetLeft: horizontalMargin,
+            widgetRight: horizontalMargin,
+            widgetBottom: widgetBottom,
+            widgetTitleLeft: horizontalMargin,
+            widgetTitleTop: widgetTitleTop,
+            typography: ReaderTypographySettings(
+                headIndentCharacters: 2,
+                fontWeight: 0,
+                wordSpacing: 0,
+                paragraphSpacing: paragraphSpacing,
+                titleWordSpacing: 0,
+                titleLineSpacing: lineSpacing,
+                titleParagraphSpacing: paragraphSpacing,
+                titleFontWeight: 3,
+                titleFontSizeOffset: 1
+            )
+        )
+    }
+}
+
+/// 阅读排版允许的取值范围。对齐香色闺阁 `plist_paibanKeyInfo.plist`（左右边距 0...200、上边距 0...200、下边距 0...120），
+/// 设置页滑块、步进按钮、存储读取共用，避免各处写死的数字不一致。
+enum ReaderTypographyLimits {
+    static let fontSize: ClosedRange<Double> = 14...52
+    static let fontWeight: ClosedRange<Double> = -3...6
+    static let lineSpacing: ClosedRange<Double> = 0...20
+    static let paragraphSpacing: ClosedRange<Double> = 0...40
+    static let titleFontSizeOffset: ClosedRange<Double> = -2...8
+    static let titleFontWeight: ClosedRange<Double> = 0...6
+    static let titleLineSpacing: ClosedRange<Double> = 0...24
+    static let wordSpacing: ClosedRange<Double> = -2...6
+    static let headIndentCharacters: ClosedRange<Double> = 0...4
+    static let horizontalPadding: ClosedRange<Double> = 0...200
+    static let topMargin: ClosedRange<Double> = -100...200
+    static let bottomMargin: ClosedRange<Double> = -100...120
+    static let widgetHorizontal: ClosedRange<Double> = 0...200
+    static let widgetTitleTop: ClosedRange<Double> = -100...200
+    static let widgetBottom: ClosedRange<Double> = -100...120
+    static let headerFontSize: ClosedRange<Double> = 10...24
+    static let headerFontWeight: ClosedRange<Double> = -3...5
+    static let footerFontSize: ClosedRange<Double> = 10...24
+    static let footerFontWeight: ClosedRange<Double> = -3...5
+    static let defaultTitleParagraphSpacing: Double = 14
+    static let titleParagraphSpacingStep: Double = 1
+    static let titleParagraphSpacingSlider: ClosedRange<Double> = 0...100
+    static let titleParagraphSpacingInput: ClosedRange<Double> = 0...300
+
+    static func clampedWidgetOffset(_ value: Double, to range: ClosedRange<Double>) -> Double {
+        clamped(value.isFinite ? value : 0, to: range)
+    }
+
+    static func clampedWidgetOffsetInteger(_ value: Double, to range: ClosedRange<Double>) -> Double {
+        clampedWidgetOffset(value.isFinite ? value.rounded() : 0, to: range)
+    }
+
+    static func clamped(_ value: Double, to range: ClosedRange<Double>) -> Double {
+        guard value.isFinite else { return range.lowerBound }
+        return min(max(value, range.lowerBound), range.upperBound)
+    }
+
+    static func clampedInteger(_ value: Double, to range: ClosedRange<Double>) -> Double {
+        guard value.isFinite else { return range.lowerBound }
+        return clamped(value.rounded(), to: range)
+    }
+
+    static func roundedOneDecimal(_ value: Double) -> Double {
+        guard value.isFinite else { return 0 }
+        let rounded = (value * 10).rounded() / 10
+        return rounded == 0 ? 0 : rounded
+    }
+
+    static func clampedOneDecimal(_ value: Double, to range: ClosedRange<Double>) -> Double {
+        guard value.isFinite else { return range.lowerBound }
+        return clamped(roundedOneDecimal(value), to: range)
+    }
+
+    /// 渲染与分页时的标题段距安全钳制：先限制在输入允许范围 0...300 内；
+    /// 若提供了可用页面高度，再限制不超过可用高度的 45%，避免超大段距撑爆首页导致空白页或分页异常。
+    static func safeTitleParagraphSpacing(_ value: Double, availableHeight: CGFloat? = nil) -> CGFloat {
+        let clampedValue = clamped(value, to: titleParagraphSpacingInput)
+        guard let availableHeight, availableHeight.isFinite, availableHeight > 0 else {
+            return CGFloat(clampedValue)
+        }
+        let maxGap = max(0, (availableHeight * 0.45).rounded(.down))
+        return min(CGFloat(clampedValue), maxGap)
+    }
+}
+
+/// 旧版全局排版/页内信息/页眉页脚默认值快照，用于在解码旧版昼夜外观方案（仅含 23 字段）时
+/// 补齐缺失的新增字段，避免把用户原本生效的全局偏好重置为硬编码默认值。
+struct ReaderLayoutLegacyGlobalDefaults: Equatable, Sendable {
+    let titleAlignmentRaw: Int
+    let typesetStyleRaw: Int
+    let showChapterTitle: Bool
+    let showChapterProgress: Bool
+    let showBookProgress: Bool
+    let showTime: Bool
+    let showBatteryView: Bool
+    let showBatteryLabel: Bool
+    let headerFontSize: Double
+    let headerFontWeight: Double
+    let footerFontSize: Double
+    let footerFontWeight: Double
+
+    init(defaults: UserDefaults) {
+        let headerStyle = ReaderPageHeaderStyle(
+            fontSize: defaults.object(forKey: "reader.header.fontSize") as? Double ?? 12,
+            fontWeight: defaults.object(forKey: "reader.header.fontWeight") as? Double ?? 0
+        )
+        let footerStyle = ReaderPageFooterStyle(
+            fontSize: defaults.object(forKey: "reader.footer.fontSize") as? Double ?? ReaderPageFooterStyle.defaultFontSize,
+            fontWeight: defaults.object(forKey: "reader.footer.fontWeight") as? Double ?? ReaderPageFooterStyle.defaultFontWeight
+        )
+        titleAlignmentRaw = min(max(defaults.integer(forKey: "reader.typography.titleAlignment"), 0), 2)
+        typesetStyleRaw = (ReaderTypesetStyle(rawValue: defaults.integer(forKey: "reader.typeset.style")) ?? .classic).rawValue
+        showChapterTitle = defaults.object(forKey: "tr_showCpTitle") as? Bool ?? true
+        showChapterProgress = defaults.object(forKey: "tr_showProgress") as? Bool ?? true
+        showBookProgress = defaults.bool(forKey: "tr_showFProgress")
+        showTime = defaults.bool(forKey: "tr_showTime")
+        showBatteryView = defaults.bool(forKey: "tr_showBatView")
+        showBatteryLabel = defaults.bool(forKey: "tr_showBatLabel")
+        headerFontSize = headerStyle.fontSize
+        headerFontWeight = headerStyle.fontWeight
+        footerFontSize = footerStyle.fontSize
+        footerFontWeight = footerStyle.fontWeight
+    }
+}
+
+final class ReaderLayoutLegacyMigrationTracker {
+    var didBackfillLegacyFields = false
+    var hasDeferredVerticalWidgetMigration = false
+}
+
+struct ReaderLayoutPreferences: Codable, Equatable, Sendable {
+    static let currentWidgetVerticalMarginsVersion = 2
+    static let legacyGlobalDefaultsUserInfoKey = CodingUserInfoKey(
+        rawValue: "reader.layoutPreferences.legacyGlobalDefaults"
+    )!
+    static let legacyMigrationTrackerUserInfoKey = CodingUserInfoKey(
+        rawValue: "reader.layoutPreferences.legacyMigrationTracker"
+    )!
+    static let migrationSafeAreaUserInfoKey = CodingUserInfoKey(
+        rawValue: "reader.layoutPreferences.migrationSafeArea"
+    )!
+    var fontName: String
+    var fontSize: Double
+    var layoutPresetID: String
+    var alignmentRaw: Int
+    var lineSpacing: Double
+    var horizontalPadding: Double
+    var verticalPadding: Double
+    var topMargin: Double
+    var bottomMargin: Double
+    var widgetLeft: Double
+    var widgetRight: Double
+    var widgetBottom: Double
+    var widgetTitleLeft: Double
+    var widgetTitleTop: Double
+    var headIndentCharacters: Double
+    var fontWeight: Double
+    var wordSpacing: Double
+    var paragraphSpacing: Double
+    var titleWordSpacing: Double
+    var titleLineSpacing: Double
+    var titleParagraphSpacing: Double
+    var titleFontWeight: Double
+    var titleFontSizeOffset: Double
+    var titleAlignmentRaw: Int
+    var typesetStyleRaw: Int
+    var showChapterTitle: Bool
+    var showChapterProgress: Bool
+    var showBookProgress: Bool
+    var showTime: Bool
+    var showBatteryView: Bool
+    var showBatteryLabel: Bool
+    var headerFontSize: Double
+    var headerFontWeight: Double
+    var footerFontSize: Double
+    var footerFontWeight: Double
+    var headerHorizontalFollowsBody: Bool
+    var footerHorizontalFollowsBody: Bool
+
+    init(
+        fontName: String,
+        fontSize: Double,
+        layoutPresetID: String,
+        alignmentRaw: Int,
+        lineSpacing: Double,
+        horizontalPadding: Double,
+        verticalPadding: Double,
+        topMargin: Double,
+        bottomMargin: Double,
+        widgetLeft: Double,
+        widgetRight: Double,
+        widgetBottom: Double,
+        widgetTitleLeft: Double,
+        widgetTitleTop: Double,
+        headIndentCharacters: Double,
+        fontWeight: Double,
+        wordSpacing: Double,
+        paragraphSpacing: Double,
+        titleWordSpacing: Double,
+        titleLineSpacing: Double,
+        titleParagraphSpacing: Double,
+        titleFontWeight: Double,
+        titleFontSizeOffset: Double,
+        titleAlignmentRaw: Int = 0,
+        typesetStyleRaw: Int = ReaderTypesetStyle.classic.rawValue,
+        showChapterTitle: Bool = true,
+        showChapterProgress: Bool = true,
+        showBookProgress: Bool = false,
+        showTime: Bool = false,
+        showBatteryView: Bool = false,
+        showBatteryLabel: Bool = false,
+        headerFontSize: Double = 12,
+        headerFontWeight: Double = 0,
+        footerFontSize: Double = ReaderPageFooterStyle.defaultFontSize,
+        footerFontWeight: Double = ReaderPageFooterStyle.defaultFontWeight,
+        headerHorizontalFollowsBody: Bool = true,
+        footerHorizontalFollowsBody: Bool = true
+    ) {
+        self.fontName = fontName
+        self.fontSize = fontSize
+        self.layoutPresetID = layoutPresetID
+        self.alignmentRaw = alignmentRaw
+        self.lineSpacing = lineSpacing
+        self.horizontalPadding = horizontalPadding
+        self.verticalPadding = verticalPadding
+        self.topMargin = topMargin
+        self.bottomMargin = bottomMargin
+        self.widgetLeft = widgetLeft
+        self.widgetRight = widgetRight
+        self.widgetBottom = widgetBottom
+        self.widgetTitleLeft = widgetTitleLeft
+        self.widgetTitleTop = widgetTitleTop
+        self.headIndentCharacters = headIndentCharacters
+        self.fontWeight = fontWeight
+        self.wordSpacing = wordSpacing
+        self.paragraphSpacing = paragraphSpacing
+        self.titleWordSpacing = titleWordSpacing
+        self.titleLineSpacing = titleLineSpacing
+        self.titleParagraphSpacing = titleParagraphSpacing
+        self.titleFontWeight = titleFontWeight
+        self.titleFontSizeOffset = titleFontSizeOffset
+        self.titleAlignmentRaw = titleAlignmentRaw
+        self.typesetStyleRaw = typesetStyleRaw
+        self.showChapterTitle = showChapterTitle
+        self.showChapterProgress = showChapterProgress
+        self.showBookProgress = showBookProgress
+        self.showTime = showTime
+        self.showBatteryView = showBatteryView
+        self.showBatteryLabel = showBatteryLabel
+        self.headerFontSize = headerFontSize
+        self.headerFontWeight = headerFontWeight
+        self.footerFontSize = footerFontSize
+        self.footerFontWeight = footerFontWeight
+        self.headerHorizontalFollowsBody = headerHorizontalFollowsBody
+        self.footerHorizontalFollowsBody = footerHorizontalFollowsBody
+    }
+
+    init(
+        snapshot: ReaderLayoutSnapshot,
+        fontName: String,
+        layoutPresetID: String
+    ) {
+        self.init(
+            fontName: fontName,
+            fontSize: snapshot.fontSize,
+            layoutPresetID: layoutPresetID,
+            alignmentRaw: snapshot.alignmentRaw,
+            lineSpacing: snapshot.lineSpacing,
+            horizontalPadding: snapshot.horizontalPadding,
+            verticalPadding: snapshot.topMargin,
+            topMargin: snapshot.topMargin,
+            bottomMargin: snapshot.bottomMargin,
+            widgetLeft: snapshot.widgetLeft,
+            widgetRight: snapshot.widgetRight,
+            widgetBottom: snapshot.widgetBottom,
+            widgetTitleLeft: snapshot.widgetTitleLeft,
+            widgetTitleTop: snapshot.widgetTitleTop,
+            headIndentCharacters: snapshot.headIndentCharacters,
+            fontWeight: snapshot.fontWeight,
+            wordSpacing: snapshot.wordSpacing,
+            paragraphSpacing: snapshot.paragraphSpacing,
+            titleWordSpacing: snapshot.titleWordSpacing,
+            titleLineSpacing: snapshot.titleLineSpacing,
+            titleParagraphSpacing: snapshot.titleParagraphSpacing,
+            titleFontWeight: snapshot.titleFontWeight,
+            titleFontSizeOffset: snapshot.titleFontSizeOffset,
+            titleAlignmentRaw: snapshot.titleAlignmentRaw,
+            typesetStyleRaw: snapshot.typesetStyleRaw,
+            showChapterTitle: snapshot.showChapterTitle,
+            showChapterProgress: snapshot.showChapterProgress,
+            showBookProgress: snapshot.showBookProgress,
+            showTime: snapshot.showTime,
+            showBatteryView: snapshot.showBatteryView,
+            showBatteryLabel: snapshot.showBatteryLabel,
+            headerFontSize: snapshot.headerFontSize,
+            headerFontWeight: snapshot.headerFontWeight,
+            footerFontSize: snapshot.footerFontSize,
+            footerFontWeight: snapshot.footerFontWeight,
+            headerHorizontalFollowsBody: snapshot.headerHorizontalFollowsBody,
+            footerHorizontalFollowsBody: snapshot.footerHorizontalFollowsBody
+        )
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case fontName
+        case fontSize
+        case layoutPresetID
+        case alignmentRaw
+        case lineSpacing
+        case horizontalPadding
+        case verticalPadding
+        case topMargin
+        case bottomMargin
+        case widgetLeft
+        case widgetRight
+        case widgetBottom
+        case widgetTitleLeft
+        case widgetTitleTop
+        case headIndentCharacters
+        case fontWeight
+        case wordSpacing
+        case paragraphSpacing
+        case titleWordSpacing
+        case titleLineSpacing
+        case titleParagraphSpacing
+        case titleFontWeight
+        case titleFontSizeOffset
+        case titleAlignmentRaw
+        case typesetStyleRaw
+        case showChapterTitle
+        case showChapterProgress
+        case showBookProgress
+        case showTime
+        case showBatteryView
+        case showBatteryLabel
+        case headerFontSize
+        case headerFontWeight
+        case footerFontSize
+        case footerFontWeight
+        case headerHorizontalFollowsBody
+        case footerHorizontalFollowsBody
+        case widgetVerticalMarginsVersion
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let legacy = decoder.userInfo[Self.legacyGlobalDefaultsUserInfoKey] as? ReaderLayoutLegacyGlobalDefaults
+        let migrationTracker = decoder.userInfo[Self.legacyMigrationTrackerUserInfoKey] as? ReaderLayoutLegacyMigrationTracker
+        func decodeLegacyField<T: Decodable>(_ type: T.Type, forKey key: CodingKeys, fallback: () -> T) throws -> T {
+            if let explicit = try container.decodeIfPresent(type, forKey: key) {
+                return explicit
+            }
+            migrationTracker?.didBackfillLegacyFields = true
+            return fallback()
+        }
+        fontName = try container.decodeIfPresent(String.self, forKey: .fontName) ?? ""
+        fontSize = try container.decodeIfPresent(Double.self, forKey: .fontSize) ?? 20
+        layoutPresetID = try container.decodeIfPresent(String.self, forKey: .layoutPresetID) ?? "default1"
+        alignmentRaw = try container.decodeIfPresent(Int.self, forKey: .alignmentRaw) ?? ReaderLayoutPreset.defaultAlignmentRaw
+        lineSpacing = try container.decodeIfPresent(Double.self, forKey: .lineSpacing) ?? 10
+        horizontalPadding = try container.decodeIfPresent(Double.self, forKey: .horizontalPadding) ?? 20
+        verticalPadding = try container.decodeIfPresent(Double.self, forKey: .verticalPadding) ?? 0
+        topMargin = try container.decodeIfPresent(Double.self, forKey: .topMargin) ?? 0
+        bottomMargin = try container.decodeIfPresent(Double.self, forKey: .bottomMargin) ?? 0
+        widgetLeft = try container.decodeIfPresent(Double.self, forKey: .widgetLeft) ?? horizontalPadding
+        widgetRight = try container.decodeIfPresent(Double.self, forKey: .widgetRight) ?? horizontalPadding
+        widgetTitleLeft = try container.decodeIfPresent(Double.self, forKey: .widgetTitleLeft) ?? horizontalPadding
+        let verticalMarginsVersion = try container.decodeIfPresent(Int.self, forKey: .widgetVerticalMarginsVersion) ?? 1
+        let rawWidgetBottom = try container.decodeIfPresent(Double.self, forKey: .widgetBottom)
+        let rawWidgetTitleTop = try container.decodeIfPresent(Double.self, forKey: .widgetTitleTop)
+        if verticalMarginsVersion < Self.currentWidgetVerticalMarginsVersion {
+            if rawWidgetBottom == nil && rawWidgetTitleTop == nil {
+                widgetBottom = 0
+                widgetTitleTop = 0
+                migrationTracker?.didBackfillLegacyFields = true
+            } else if let safeArea = (decoder.userInfo[Self.migrationSafeAreaUserInfoKey] as? UIEdgeInsets)
+                ?? ReaderViewportLayout.currentWindowSafeAreaInsetsIfAvailable() {
+                widgetBottom = rawWidgetBottom.map {
+                    ReaderViewportLayout.migratedLegacyWidgetBottom($0, safeAreaBottom: safeArea.bottom)
+                } ?? 0
+                widgetTitleTop = rawWidgetTitleTop.map {
+                    ReaderViewportLayout.migratedLegacyWidgetTitleTop($0, safeAreaTop: safeArea.top)
+                } ?? 0
+                migrationTracker?.didBackfillLegacyFields = true
+            } else {
+                widgetBottom = ReaderTypographyLimits.clampedWidgetOffset(
+                    rawWidgetBottom ?? 0,
+                    to: ReaderTypographyLimits.widgetBottom
+                )
+                widgetTitleTop = ReaderTypographyLimits.clampedWidgetOffset(
+                    rawWidgetTitleTop ?? 0,
+                    to: ReaderTypographyLimits.widgetTitleTop
+                )
+                migrationTracker?.hasDeferredVerticalWidgetMigration = true
+            }
+        } else {
+            widgetBottom = ReaderTypographyLimits.clampedWidgetOffset(
+                rawWidgetBottom ?? 0,
+                to: ReaderTypographyLimits.widgetBottom
+            )
+            widgetTitleTop = ReaderTypographyLimits.clampedWidgetOffset(
+                rawWidgetTitleTop ?? 0,
+                to: ReaderTypographyLimits.widgetTitleTop
+            )
+        }
+        headIndentCharacters = try container.decodeIfPresent(Double.self, forKey: .headIndentCharacters) ?? 2
+        fontWeight = try container.decodeIfPresent(Double.self, forKey: .fontWeight) ?? 0
+        wordSpacing = try container.decodeIfPresent(Double.self, forKey: .wordSpacing) ?? 0
+        paragraphSpacing = try container.decodeIfPresent(Double.self, forKey: .paragraphSpacing) ?? 14
+        titleWordSpacing = try container.decodeIfPresent(Double.self, forKey: .titleWordSpacing) ?? 0
+        titleLineSpacing = try container.decodeIfPresent(Double.self, forKey: .titleLineSpacing) ?? 10
+        titleParagraphSpacing = try container.decodeIfPresent(Double.self, forKey: .titleParagraphSpacing) ?? ReaderTypographyLimits.defaultTitleParagraphSpacing
+        titleFontWeight = try container.decodeIfPresent(Double.self, forKey: .titleFontWeight) ?? 3
+        titleFontSizeOffset = try container.decodeIfPresent(Double.self, forKey: .titleFontSizeOffset) ?? 1
+        let rawTitleAlignment = try decodeLegacyField(Int.self, forKey: .titleAlignmentRaw) {
+            legacy?.titleAlignmentRaw ?? 0
+        }
+        titleAlignmentRaw = min(max(rawTitleAlignment, 0), 2)
+        let rawTypesetStyle = try decodeLegacyField(Int.self, forKey: .typesetStyleRaw) {
+            legacy?.typesetStyleRaw ?? ReaderTypesetStyle.classic.rawValue
+        }
+        typesetStyleRaw = (ReaderTypesetStyle(rawValue: rawTypesetStyle) ?? .classic).rawValue
+        showChapterTitle = try decodeLegacyField(Bool.self, forKey: .showChapterTitle) {
+            legacy?.showChapterTitle ?? true
+        }
+        showChapterProgress = try decodeLegacyField(Bool.self, forKey: .showChapterProgress) {
+            legacy?.showChapterProgress ?? true
+        }
+        showBookProgress = try decodeLegacyField(Bool.self, forKey: .showBookProgress) {
+            legacy?.showBookProgress ?? false
+        }
+        showTime = try decodeLegacyField(Bool.self, forKey: .showTime) {
+            legacy?.showTime ?? false
+        }
+        showBatteryView = try decodeLegacyField(Bool.self, forKey: .showBatteryView) {
+            legacy?.showBatteryView ?? false
+        }
+        showBatteryLabel = try decodeLegacyField(Bool.self, forKey: .showBatteryLabel) {
+            legacy?.showBatteryLabel ?? false
+        }
+        let rawHeaderFontSize = try decodeLegacyField(Double.self, forKey: .headerFontSize) {
+            legacy?.headerFontSize ?? 12
+        }
+        let rawHeaderFontWeight = try decodeLegacyField(Double.self, forKey: .headerFontWeight) {
+            legacy?.headerFontWeight ?? 0
+        }
+        let decodedHeader = ReaderPageHeaderStyle(
+            fontSize: rawHeaderFontSize,
+            fontWeight: rawHeaderFontWeight
+        )
+        headerFontSize = decodedHeader.fontSize
+        headerFontWeight = decodedHeader.fontWeight
+        let rawFooterFontSize = try decodeLegacyField(Double.self, forKey: .footerFontSize) {
+            legacy?.footerFontSize ?? ReaderPageFooterStyle.defaultFontSize
+        }
+        let rawFooterFontWeight = try decodeLegacyField(Double.self, forKey: .footerFontWeight) {
+            legacy?.footerFontWeight ?? ReaderPageFooterStyle.defaultFontWeight
+        }
+        let decodedFooter = ReaderPageFooterStyle(
+            fontSize: rawFooterFontSize,
+            fontWeight: rawFooterFontWeight
+        )
+        footerFontSize = decodedFooter.fontSize
+        footerFontWeight = decodedFooter.fontWeight
+        let decodedHorizontalPadding = horizontalPadding
+        let decodedWidgetTitleLeft = widgetTitleLeft
+        let decodedWidgetLeft = widgetLeft
+        let decodedWidgetRight = widgetRight
+        headerHorizontalFollowsBody = try decodeLegacyField(Bool.self, forKey: .headerHorizontalFollowsBody) {
+            abs(decodedWidgetTitleLeft - decodedHorizontalPadding) < 0.01
+        }
+        footerHorizontalFollowsBody = try decodeLegacyField(Bool.self, forKey: .footerHorizontalFollowsBody) {
+            abs(decodedWidgetLeft - decodedHorizontalPadding) < 0.01 && abs(decodedWidgetRight - decodedHorizontalPadding) < 0.01
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(fontName, forKey: .fontName)
+        try container.encode(fontSize, forKey: .fontSize)
+        try container.encode(layoutPresetID, forKey: .layoutPresetID)
+        try container.encode(alignmentRaw, forKey: .alignmentRaw)
+        try container.encode(lineSpacing, forKey: .lineSpacing)
+        try container.encode(horizontalPadding, forKey: .horizontalPadding)
+        try container.encode(verticalPadding, forKey: .verticalPadding)
+        try container.encode(topMargin, forKey: .topMargin)
+        try container.encode(bottomMargin, forKey: .bottomMargin)
+        try container.encode(widgetLeft, forKey: .widgetLeft)
+        try container.encode(widgetRight, forKey: .widgetRight)
+        try container.encode(widgetBottom, forKey: .widgetBottom)
+        try container.encode(widgetTitleLeft, forKey: .widgetTitleLeft)
+        try container.encode(widgetTitleTop, forKey: .widgetTitleTop)
+        try container.encode(headIndentCharacters, forKey: .headIndentCharacters)
+        try container.encode(fontWeight, forKey: .fontWeight)
+        try container.encode(wordSpacing, forKey: .wordSpacing)
+        try container.encode(paragraphSpacing, forKey: .paragraphSpacing)
+        try container.encode(titleWordSpacing, forKey: .titleWordSpacing)
+        try container.encode(titleLineSpacing, forKey: .titleLineSpacing)
+        try container.encode(titleParagraphSpacing, forKey: .titleParagraphSpacing)
+        try container.encode(titleFontWeight, forKey: .titleFontWeight)
+        try container.encode(titleFontSizeOffset, forKey: .titleFontSizeOffset)
+        try container.encode(titleAlignmentRaw, forKey: .titleAlignmentRaw)
+        try container.encode(typesetStyleRaw, forKey: .typesetStyleRaw)
+        try container.encode(showChapterTitle, forKey: .showChapterTitle)
+        try container.encode(showChapterProgress, forKey: .showChapterProgress)
+        try container.encode(showBookProgress, forKey: .showBookProgress)
+        try container.encode(showTime, forKey: .showTime)
+        try container.encode(showBatteryView, forKey: .showBatteryView)
+        try container.encode(showBatteryLabel, forKey: .showBatteryLabel)
+        try container.encode(headerFontSize, forKey: .headerFontSize)
+        try container.encode(headerFontWeight, forKey: .headerFontWeight)
+        try container.encode(footerFontSize, forKey: .footerFontSize)
+        try container.encode(footerFontWeight, forKey: .footerFontWeight)
+        try container.encode(headerHorizontalFollowsBody, forKey: .headerHorizontalFollowsBody)
+        try container.encode(footerHorizontalFollowsBody, forKey: .footerHorizontalFollowsBody)
+        try container.encode(Self.currentWidgetVerticalMarginsVersion, forKey: .widgetVerticalMarginsVersion)
+    }
+
+    var effectiveWidgetTitleLeft: Double {
+        headerHorizontalFollowsBody ? horizontalPadding : widgetTitleLeft
+    }
+
+    var effectiveWidgetLeft: Double {
+        footerHorizontalFollowsBody ? horizontalPadding : widgetLeft
+    }
+
+    var effectiveWidgetRight: Double {
+        footerHorizontalFollowsBody ? horizontalPadding : widgetRight
+    }
+
+    var headerStyle: ReaderPageHeaderStyle {
+        ReaderPageHeaderStyle(fontSize: headerFontSize, fontWeight: headerFontWeight)
+    }
+
+    var footerStyle: ReaderPageFooterStyle {
+        ReaderPageFooterStyle(fontSize: footerFontSize, fontWeight: footerFontWeight)
+    }
+
+    var pageInfoVisibility: ReaderPageInfoVisibility {
+        ReaderPageInfoVisibility(
+            showChapterTitle: showChapterTitle,
+            showChapterProgress: showChapterProgress,
+            showBookProgress: showBookProgress,
+            showTime: showTime,
+            showBattery: showBatteryView,
+            showBatteryLevel: showBatteryLabel,
+            headerStyle: headerStyle,
+            footerStyle: footerStyle
+        )
+    }
+
+    var widgetInsets: ReaderPageWidgetInsets {
+        ReaderPageWidgetInsets(
+            left: CGFloat(effectiveWidgetLeft),
+            right: CGFloat(effectiveWidgetRight),
+            bottom: CGFloat(widgetBottom),
+            titleLeft: CGFloat(effectiveWidgetTitleLeft),
+            titleTop: CGFloat(widgetTitleTop)
+        )
+    }
+
+    var typesetStyle: ReaderTypesetStyle {
+        ReaderTypesetStyle(rawValue: typesetStyleRaw) ?? .classic
+    }
+
+    var typographySettings: ReaderTypographySettings {
+        ReaderTypographySettings(
+            headIndentCharacters: headIndentCharacters,
+            fontWeight: fontWeight,
+            wordSpacing: wordSpacing,
+            paragraphSpacing: paragraphSpacing,
+            titleWordSpacing: titleWordSpacing,
+            titleLineSpacing: titleLineSpacing,
+            titleParagraphSpacing: titleParagraphSpacing,
+            titleFontWeight: titleFontWeight,
+            titleFontSizeOffset: titleFontSizeOffset,
+            titleAlignmentRaw: titleAlignmentRaw
+        )
+    }
+
+    static func normalizedPresetID(_ raw: String) -> String {
+        raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "default1" : raw
+    }
+
+    func validated() -> ReaderLayoutPreferences {
+        ReaderLayoutPreferences(
+            snapshot: toSnapshot().validated(),
+            fontName: fontName,
+            layoutPresetID: Self.normalizedPresetID(layoutPresetID)
+        )
+    }
+
+    func toSnapshot() -> ReaderLayoutSnapshot {
+        ReaderLayoutSnapshot(from: self)
+    }
+}
+
+enum ReaderLayoutEditScopeToken: Equatable, Sendable {
+    case standard
+    case global(isDark: Bool)
+    case book(bookID: String, isDark: Bool)
+}
+
+struct ReaderLayoutEditSession: Equatable, Sendable {
+    let scopeToken: ReaderLayoutEditScopeToken
+    let scopeBadgeText: String
+    let forceStandard: Bool
+    let initialLayout: ReaderLayoutPreferences
+    var draft: ReaderLayoutPreferences
+
+    var hasUnsavedChanges: Bool {
+        draft != initialLayout
+    }
+}
+
+@MainActor
+final class ReaderPreferencesStore: ObservableObject {
+    nonisolated static let readerTutorialNeverShowKey = "reader.tutorial.never.show"
+    nonisolated static let themeIndexStorageKey = "reader.theme.index"
+    nonisolated static let previousThemeIndexStorageKey = "reader.theme.previousIndex"
+    nonisolated static let preferredNightThemeStorageKey = "reader.theme.preferredNightIndex"
+    nonisolated static let globalAppearanceStorageKey = "reader.globalAppearance"
+    nonisolated static let bookAppearanceStoragePrefix = "reader.bookAppearance."
+    nonisolated static let widgetVerticalMarginsAreRelativeKey = "reader.layout.widgetVerticalMarginsAreRelative.v1"
+    nonisolated static let widgetTitleTopKey = "reader.layout.widgetTitleTop"
+    nonisolated static let widgetBottomKey = "reader.layout.widgetBottom"
+    private static let dialogueHighlightDidChange = Notification.Name("reader.dialogueHighlight.didChange")
+    private nonisolated static let standardLayoutReloaded = Notification.Name("reader.standardLayout.didReload")
+
+    private enum Key {
+        static let themeIndex = "reader.theme.index"
+        static let previousThemeIndex = "reader.theme.previousIndex"
+        static let preferredNightTheme = "reader.theme.preferredNightIndex"
+        static let fontName = "tr_fontName"
+        static let fontSize = "tr_fontSize"
+        static let lineSpacing = "reader.line.spacing"
+        static let layoutPresetID = "reader.layout.presetID"
+        static let topMargin = "reader.layout.topMargin"
+        static let bottomMargin = "reader.layout.bottomMargin"
+        static let marginsAreExtraSpace = "reader.layout.marginsAreExtraSpace.v1"
+        static let widgetVerticalMarginsAreRelative = ReaderPreferencesStore.widgetVerticalMarginsAreRelativeKey
+        static let widgetLeft = "reader.layout.widgetLeft"
+        static let widgetRight = "reader.layout.widgetRight"
+        static let widgetBottom = ReaderPreferencesStore.widgetBottomKey
+        static let widgetTitleLeft = "reader.layout.widgetTitleLeft"
+        static let widgetTitleTop = ReaderPreferencesStore.widgetTitleTopKey
+        static let headerHorizontalFollowsBody = "reader.layout.headerHorizontalFollowsBody"
+        static let footerHorizontalFollowsBody = "reader.layout.footerHorizontalFollowsBody"
+        static let headIndentCharacters = "reader.typography.headIndentCharacters"
+        static let fontWeight = "reader.typography.fontWeight"
+        static let wordSpacing = "reader.typography.wordSpacing"
+        static let paragraphSpacing = "reader.typography.paragraphSpacing"
+        static let titleWordSpacing = "reader.typography.titleWordSpacing"
+        static let titleLineSpacing = "reader.typography.titleLineSpacing"
+        static let titleParagraphSpacing = "reader.typography.titleParagraphSpacing"
+        static let titleFontWeight = "reader.typography.titleFontWeight"
+        static let titleFontSizeOffset = "reader.typography.titleFontSizeOffset"
+        static let titleAlignmentRaw = "reader.typography.titleAlignment"
+        static let horizontalPadding = "reader.padding.horizontal"
+        static let verticalPadding = "reader.padding.vertical"
+        static let alignmentRaw = "reader.alignment"
+        static let typesetStyle = "reader.typeset.style"
+        static let fanjianMode = "fanjianZi"
+        static let iPadDoubleCol = "tr_iPadDoubleCol"
+        static let keepScreenOn = "changLiang"
+        static let autoDarkMode = "tr_autoDarkModel"
+        static let autoHideHomeIndicator = "tr_autoHomeIndicator"
+        static let statusBarStatus = "r_statusBarStatus"
+        static let turnPageType = "tr_turnPageType"
+        static let pageTurnAnimationEnabled = "reader.page.turn.animation"
+        static let showTime = "tr_showTime"
+        static let showBatteryView = "tr_showBatView"
+        static let showBatteryLabel = "tr_showBatLabel"
+        static let headerFontSize = "reader.header.fontSize"
+        static let headerFontWeight = "reader.header.fontWeight"
+        static let footerFontSize = "reader.footer.fontSize"
+        static let footerFontWeight = "reader.footer.fontWeight"
+        static let showChapterTitle = "tr_showCpTitle"
+        static let showChapterProgress = "tr_showProgress"
+        static let showBookProgress = "tr_showFProgress"
+        static let readerTutorialCompleted = "reader.tutorial.completed"
+        static let hapticsEnabled = AppHaptics.userDefaultsKey
+        static let globalDialogueHighlight = "reader.dialogueHighlightDefault"
+        static let bookDialogueHighlightPrefix = "reader.dialogueHighlight."
+        static let globalAppearance = "reader.globalAppearance"
+        static let bookAppearancePrefix = "reader.bookAppearance."
+    }
+
+    private let defaults: UserDefaults
+    @Published private(set) var dialogueHighlightRevision = 0
+    private var dialogueHighlightObserver: NSObjectProtocol?
+    private var standardLayoutReloadObserver: NSObjectProtocol?
+
+    var globalDialogueHighlight: ReaderDialogueHighlightSettings {
+        storedDialogueHighlight(forKey: Key.globalDialogueHighlight) ?? .init()
+    }
+
+    func dialogueHighlight(for bookID: String) -> ReaderDialogueHighlightSettings {
+        storedDialogueHighlight(forKey: Key.bookDialogueHighlightPrefix + bookID) ?? globalDialogueHighlight
+    }
+
+    func effectiveDialogueHighlight(for bookID: String, allowed: Bool) -> ReaderDialogueHighlightSettings {
+        allowed ? dialogueHighlight(for: bookID) : .init()
+    }
+
+    func hasDialogueHighlightOverride(for bookID: String) -> Bool {
+        storedDialogueHighlight(forKey: Key.bookDialogueHighlightPrefix + bookID) != nil
+    }
+
+    func setGlobalDialogueHighlight(_ settings: ReaderDialogueHighlightSettings) {
+        saveDialogueHighlight(settings, forKey: Key.globalDialogueHighlight)
+    }
+
+    func setDialogueHighlight(_ settings: ReaderDialogueHighlightSettings, for bookID: String) {
+        saveDialogueHighlight(settings, forKey: Key.bookDialogueHighlightPrefix + bookID)
+    }
+
+    func clearDialogueHighlightOverride(for bookID: String) {
+        let key = Key.bookDialogueHighlightPrefix + bookID
+        guard defaults.object(forKey: key) != nil else { return }
+        defaults.removeObject(forKey: key)
+        notifyDialogueHighlightChange()
+    }
+
+    /// A source switch changes the online book ID. Preserve the current book's
+    /// choice, without replacing an explicit choice already saved for the target.
+    func inheritDialogueHighlight(from oldBookID: String, to newBookID: String) {
+        guard !oldBookID.isEmpty, !newBookID.isEmpty, oldBookID != newBookID,
+              let settings = storedDialogueHighlight(forKey: Key.bookDialogueHighlightPrefix + oldBookID),
+              !hasDialogueHighlightOverride(for: newBookID) else { return }
+        setDialogueHighlight(settings, for: newBookID)
+    }
+
+    private func storedDialogueHighlight(forKey key: String) -> ReaderDialogueHighlightSettings? {
+        guard let data = defaults.data(forKey: key) else { return nil }
+        return try? JSONDecoder().decode(ReaderDialogueHighlightSettings.self, from: data)
+    }
+
+    private func saveDialogueHighlight(_ settings: ReaderDialogueHighlightSettings, forKey key: String) {
+        guard storedDialogueHighlight(forKey: key) != settings,
+              let data = try? JSONEncoder().encode(settings) else { return }
+        defaults.set(data, forKey: key)
+        notifyDialogueHighlightChange()
+    }
+
+    private func notifyDialogueHighlightChange() {
+        NotificationCenter.default.post(name: Self.dialogueHighlightDidChange, object: defaults)
+    }
+
+    private struct BookAppearance: Equatable {
+        var scope: ReaderBookAppearanceScope
+        var saved: ReaderBookAppearanceProfile?
+    }
+
+    private enum ActiveAppearanceTarget {
+        case book(bookID: String, profile: ReaderBookAppearanceProfile)
+        case global(profile: ReaderBookAppearanceProfile)
+
+        var profile: ReaderBookAppearanceProfile {
+            switch self {
+            case .book(_, let profile), .global(let profile):
+                return profile
+            }
+        }
+    }
+
+    private static let bookAppearanceUpdates =
+        PassthroughSubject<(defaults: UserDefaults, bookID: String, profile: ReaderBookAppearanceProfile), Never>()
+    static let globalAppearanceUpdates =
+        PassthroughSubject<(defaults: UserDefaults, profile: ReaderBookAppearanceProfile?), Never>()
+    private static let themeRemovedUpdates =
+        PassthroughSubject<(defaults: UserDefaults, removedIndex: Int, fallbackIndex: Int), Never>()
+    private let bookAppearanceGate: PremiumGate?
+    private var bookAppearanceAccessObservation: AnyCancellable?
+    private var bookAppearanceUpdatesObservation: AnyCancellable?
+    private var globalAppearanceUpdatesObservation: AnyCancellable?
+    private var themeRemovedUpdatesObservation: AnyCancellable?
+    @Published private var allowsBookAppearance: Bool
+    @Published private var globalAppearance: ReaderBookAppearanceProfile?
+    @Published private var bookAppearance: BookAppearance?
+    @Published private var standardLayout: ReaderLayoutPreferences
+    @Published private(set) var isAdjustingTypography = false
+    private var fontObserver: NSObjectProtocol?
+
+    /// 全局昼夜方案是否已开启（无论当前是否绑定了具体书籍，供设置页与全局开关使用）。
+    var hasEnabledGlobalAppearance: Bool {
+        allowsBookAppearance
+            && bookAppearanceGate?.allows(.readerBookAppearance) != false
+            && globalAppearance?.enabled == true
+    }
+
+    /// 仅当当前阅读器绑定了书籍作用域时，才按三层优先级生效：单书独立方案 > 全局昼夜方案 > 默认阅读设置。
+    /// 未绑定书籍作用域（如 PDF 原版、EPUB 原版）时返回 nil，完全与全局小说方案隔离。
+    private var activeAppearanceTarget: ActiveAppearanceTarget? {
+        guard allowsBookAppearance,
+              bookAppearanceGate?.allows(.readerBookAppearance) != false,
+              let bookAppearance else { return nil }
+        if let saved = bookAppearance.saved, saved.enabled {
+            return .book(bookID: bookAppearance.scope.bookID, profile: saved)
+        }
+        if let global = globalAppearance, global.enabled {
+            return .global(profile: global)
+        }
+        return nil
+    }
+
+    private var activeBookAppearance: ReaderBookAppearanceProfile? {
+        activeAppearanceTarget?.profile
+    }
+
+    var bookAppearanceIsDark: Bool? {
+        guard let target = activeAppearanceTarget else { return nil }
+        let systemIsDark = bookAppearance?.scope.systemIsDark ?? false
+        return target.profile.mode.isDark(systemIsDark: systemIsDark)
+    }
+
+    private var bookAppearanceVariant: ReaderBookAppearanceProfile.Variant? {
+        guard let bookAppearanceIsDark else { return nil }
+        return activeBookAppearance?[bookAppearanceIsDark]
+    }
+
+    private var layout: ReaderLayoutPreferences { bookAppearanceVariant?.layout ?? standardLayout }
+    var currentLayoutPreferences: ReaderLayoutPreferences { layout }
+    var effectiveWidgetTitleLeft: Double { layout.effectiveWidgetTitleLeft }
+    var effectiveWidgetLeft: Double { layout.effectiveWidgetLeft }
+    var effectiveWidgetRight: Double { layout.effectiveWidgetRight }
+    var headerStyle: ReaderPageHeaderStyle { layout.headerStyle }
+    var footerStyle: ReaderPageFooterStyle { layout.footerStyle }
+    var pageInfoVisibility: ReaderPageInfoVisibility { layout.pageInfoVisibility }
+    var widgetInsets: ReaderPageWidgetInsets { layout.widgetInsets }
+    var typographySettings: ReaderTypographySettings { layout.typographySettings }
+    var isBookAppearanceAvailable: Bool { bookAppearance != nil }
+    var isPerBookAppearanceEnabled: Bool {
+        if case .book = activeAppearanceTarget { return true }
+        return false
+    }
+    var isGlobalAppearanceEnabled: Bool {
+        if case .global = activeAppearanceTarget { return true }
+        return false
+    }
+    var isBookAppearanceEnabled: Bool { activeAppearanceTarget != nil }
+    var appearanceSchemeSummary: String {
+        if isPerBookAppearanceEnabled { return String(localized: "仅本书") }
+        if isGlobalAppearanceEnabled { return String(localized: "全局方案") }
+        return String(localized: "默认")
+    }
+
+    var activeEditingScopeLabel: String {
+        guard let isDark = bookAppearanceIsDark else {
+            return String(localized: "默认设置")
+        }
+        let variant = isDark ? String(localized: "夜间") : String(localized: "白天")
+        if isPerBookAppearanceEnabled {
+            return String(localized: "仅本书\(variant)方案")
+        }
+        return String(localized: "全局\(variant)方案")
+    }
+
+    var activeEditingScopeNotice: String {
+        guard let isDark = bookAppearanceIsDark else {
+            return String(localized: "当前调整将保存到默认阅读设置。")
+        }
+        let variant = isDark ? String(localized: "夜间") : String(localized: "白天")
+        if isPerBookAppearanceEnabled {
+            return String(localized: "正在编辑「仅本书\(variant)方案」，修改仅对本书生效。")
+        }
+        return String(localized: "正在编辑「全局\(variant)方案」，修改将应用到所有未单独设置的书籍。")
+    }
+
+    @Published private var standardThemeIndex: Int { didSet { defaults.set(standardThemeIndex, forKey: Key.themeIndex) } }
+    var themeIndex: Int {
+        get { bookAppearanceVariant?.themeIndex ?? standardThemeIndex }
+        set {
+            if bookAppearanceIsDark != nil {
+                applyBookAppearanceTheme(ReaderAppearanceLibrary.shared.theme(for: newValue))
+            } else {
+                standardThemeIndex = newValue
+            }
+        }
+    }
+    @Published var preferredNightThemeIndex: Int? {
+        didSet { defaults.set(preferredNightThemeIndex, forKey: Key.preferredNightTheme) }
+    }
+    @Published var previousThemeIndex: Int { didSet { defaults.set(previousThemeIndex, forKey: Key.previousThemeIndex) } }
+    var fontName: String {
+        get { layout.fontName }
+        set { updateLayout(\.fontName, value: newValue, key: Key.fontName) }
+    }
+    var fontSize: Double {
+        get { layout.fontSize }
+        set { updateLayout(\.fontSize, value: ReaderTypographyLimits.clamped(newValue, to: ReaderTypographyLimits.fontSize), key: Key.fontSize) }
+    }
+    var lineSpacing: Double {
+        get { layout.lineSpacing }
+        set { updateLayout(\.lineSpacing, value: ReaderTypographyLimits.clamped(newValue, to: ReaderTypographyLimits.lineSpacing), key: Key.lineSpacing) }
+    }
+    var layoutPresetID: String {
+        get { layout.layoutPresetID }
+        set { updateLayout(\.layoutPresetID, value: newValue, key: Key.layoutPresetID) }
+    }
+    var topMargin: Double {
+        get { layout.topMargin }
+        set {
+            let clamped = ReaderTypographyLimits.clampedWidgetOffset(newValue, to: ReaderTypographyLimits.topMargin)
+            updateLayout(\.topMargin, value: clamped, key: Key.topMargin)
+        }
+    }
+    var bottomMargin: Double {
+        get { layout.bottomMargin }
+        set {
+            let clamped = ReaderTypographyLimits.clampedWidgetOffset(newValue, to: ReaderTypographyLimits.bottomMargin)
+            updateLayout(\.bottomMargin, value: clamped, key: Key.bottomMargin)
+        }
+    }
+    var widgetLeft: Double {
+        get { layout.widgetLeft }
+        set { updateLayout(\.widgetLeft, value: ReaderTypographyLimits.clamped(newValue, to: ReaderTypographyLimits.widgetHorizontal), key: Key.widgetLeft) }
+    }
+    var widgetRight: Double {
+        get { layout.widgetRight }
+        set { updateLayout(\.widgetRight, value: ReaderTypographyLimits.clamped(newValue, to: ReaderTypographyLimits.widgetHorizontal), key: Key.widgetRight) }
+    }
+    var widgetBottom: Double {
+        get { layout.widgetBottom }
+        set { updateLayout(\.widgetBottom, value: ReaderTypographyLimits.clampedWidgetOffset(newValue, to: ReaderTypographyLimits.widgetBottom), key: Key.widgetBottom) }
+    }
+    var widgetTitleLeft: Double {
+        get { layout.widgetTitleLeft }
+        set { updateLayout(\.widgetTitleLeft, value: ReaderTypographyLimits.clamped(newValue, to: ReaderTypographyLimits.widgetHorizontal), key: Key.widgetTitleLeft) }
+    }
+    var widgetTitleTop: Double {
+        get { layout.widgetTitleTop }
+        set { updateLayout(\.widgetTitleTop, value: ReaderTypographyLimits.clampedWidgetOffset(newValue, to: ReaderTypographyLimits.widgetTitleTop), key: Key.widgetTitleTop) }
+    }
+    var headIndentCharacters: Double {
+        get { layout.headIndentCharacters }
+        set { updateLayout(\.headIndentCharacters, value: ReaderTypographyLimits.clamped(newValue, to: ReaderTypographyLimits.headIndentCharacters), key: Key.headIndentCharacters) }
+    }
+    var fontWeight: Double {
+        get { layout.fontWeight }
+        set { updateLayout(\.fontWeight, value: ReaderTypographyLimits.clamped(newValue, to: ReaderTypographyLimits.fontWeight), key: Key.fontWeight) }
+    }
+    var wordSpacing: Double {
+        get { layout.wordSpacing }
+        set { updateLayout(\.wordSpacing, value: ReaderTypographyLimits.clampedOneDecimal(newValue, to: ReaderTypographyLimits.wordSpacing), key: Key.wordSpacing) }
+    }
+    var paragraphSpacing: Double {
+        get { layout.paragraphSpacing }
+        set { updateLayout(\.paragraphSpacing, value: ReaderTypographyLimits.clamped(newValue, to: ReaderTypographyLimits.paragraphSpacing), key: Key.paragraphSpacing) }
+    }
+    var titleWordSpacing: Double {
+        get { layout.titleWordSpacing }
+        set { updateLayout(\.titleWordSpacing, value: ReaderTypographyLimits.clampedOneDecimal(newValue, to: ReaderTypographyLimits.wordSpacing), key: Key.titleWordSpacing) }
+    }
+    var titleLineSpacing: Double {
+        get { layout.titleLineSpacing }
+        set { updateLayout(\.titleLineSpacing, value: ReaderTypographyLimits.clamped(newValue, to: ReaderTypographyLimits.titleLineSpacing), key: Key.titleLineSpacing) }
+    }
+    var titleParagraphSpacing: Double {
+        get { layout.titleParagraphSpacing }
+        set {
+            let clamped = ReaderTypographyLimits.clamped(newValue, to: ReaderTypographyLimits.titleParagraphSpacingInput)
+            updateLayout(\.titleParagraphSpacing, value: clamped, key: Key.titleParagraphSpacing)
+        }
+    }
+    var titleFontWeight: Double {
+        get { layout.titleFontWeight }
+        set { updateLayout(\.titleFontWeight, value: ReaderTypographyLimits.clamped(newValue, to: ReaderTypographyLimits.titleFontWeight), key: Key.titleFontWeight) }
+    }
+    var titleFontSizeOffset: Double {
+        get { layout.titleFontSizeOffset }
+        set { updateLayout(\.titleFontSizeOffset, value: ReaderTypographyLimits.clamped(newValue, to: ReaderTypographyLimits.titleFontSizeOffset), key: Key.titleFontSizeOffset) }
+    }
+    var horizontalPadding: Double {
+        get { layout.horizontalPadding }
+        set {
+            let clamped = ReaderTypographyLimits.clamped(newValue, to: ReaderTypographyLimits.horizontalPadding)
+            updateLayout(\.horizontalPadding, value: clamped, key: Key.horizontalPadding)
+        }
+    }
+    var verticalPadding: Double {
+        get { layout.verticalPadding }
+        set { updateLayout(\.verticalPadding, value: newValue, key: Key.verticalPadding) }
+    }
+    var alignmentRaw: Int {
+        get { layout.alignmentRaw }
+        set { updateLayout(\.alignmentRaw, value: min(max(newValue, 0), 3), key: Key.alignmentRaw) }
+    }
+    /// 章首标题对齐：0 靠左、1 居中、2 靠右。
+    var titleAlignmentRaw: Int {
+        get { layout.titleAlignmentRaw }
+        set { updateLayout(\.titleAlignmentRaw, value: min(max(newValue, 0), 2), key: Key.titleAlignmentRaw) }
+    }
+    /// 正文排版算法（经典 / 精排）。随当前编辑作用域保存。
+    var typesetStyle: ReaderTypesetStyle {
+        get { layout.typesetStyle }
+        set { updateLayout(\.typesetStyleRaw, value: newValue.rawValue, key: Key.typesetStyle) }
+    }
+    var headerHorizontalFollowsBody: Bool {
+        get { layout.headerHorizontalFollowsBody }
+        set { updateLayout(\.headerHorizontalFollowsBody, value: newValue, key: Key.headerHorizontalFollowsBody) }
+    }
+    var footerHorizontalFollowsBody: Bool {
+        get { layout.footerHorizontalFollowsBody }
+        set { updateLayout(\.footerHorizontalFollowsBody, value: newValue, key: Key.footerHorizontalFollowsBody) }
+    }
+    @Published var fanjianMode: Int { didSet { defaults.set(fanjianMode, forKey: Key.fanjianMode) } }
+    @Published var iPadDoubleCol: Bool { didSet { defaults.set(iPadDoubleCol, forKey: Key.iPadDoubleCol) } }
+    @Published var keepScreenOn: Bool { didSet { defaults.set(keepScreenOn, forKey: Key.keepScreenOn) } }
+    @Published private var standardAutoDarkMode: Bool { didSet { defaults.set(standardAutoDarkMode, forKey: Key.autoDarkMode) } }
+    @Published private(set) var sessionAppearanceOverride: ColorScheme?
+    var autoDarkMode: Bool {
+        get { activeBookAppearance.map { $0.mode == .system } ?? standardAutoDarkMode }
+        set {
+            let currentIsDark = bookAppearanceIsDark
+            clearSessionAppearanceOverride()
+            if let isDark = currentIsDark {
+                updateBookAppearance { $0.mode = newValue ? .system : (isDark ? .night : .day) }
+            } else {
+                standardAutoDarkMode = newValue
+            }
+        }
+    }
+
+    /// 供「设置 → 文本阅读」页面使用（无具体书籍绑定）：启用全局方案时同步全局方案的 `.system`，否则读写默认自动深色，互不覆盖。
+    var globalOrStandardAutoDarkMode: Bool {
+        if hasEnabledGlobalAppearance, let global = globalAppearance {
+            return global.mode == .system
+        }
+        return standardAutoDarkMode
+    }
+
+    func setGlobalOrStandardAutoDarkMode(_ enabled: Bool, systemIsDark: Bool) {
+        clearSessionAppearanceOverride()
+        if hasEnabledGlobalAppearance, var global = globalAppearance {
+            let nextMode: ReaderBookAppearanceProfile.Mode = enabled ? .system : (systemIsDark ? .night : .day)
+            guard global.mode != nextMode else { return }
+            global.mode = nextMode
+            try? storeGlobalAppearance(global)
+        } else {
+            standardAutoDarkMode = enabled
+        }
+    }
+
+    func toggleSessionAppearanceIfFollowingSystem(isDark: Bool) -> Bool {
+        guard autoDarkMode else { return false }
+        sessionAppearanceOverride = isDark ? .light : .dark
+        return true
+    }
+
+    func clearSessionAppearanceOverride() {
+        if sessionAppearanceOverride != nil { sessionAppearanceOverride = nil }
+    }
+    @Published var autoHideHomeIndicator: Bool { didSet { defaults.set(autoHideHomeIndicator, forKey: Key.autoHideHomeIndicator) } }
+    @Published var statusBarStatus: Int { didSet { defaults.set(statusBarStatus, forKey: Key.statusBarStatus) } }
+    @Published var turnPageType: Int { didSet { defaults.set(turnPageType, forKey: Key.turnPageType) } }
+    @Published var pageTurnAnimationEnabled: Bool { didSet { defaults.set(pageTurnAnimationEnabled, forKey: Key.pageTurnAnimationEnabled) } }
+    var showTime: Bool {
+        get { layout.showTime }
+        set { updateLayout(\.showTime, value: newValue, key: Key.showTime) }
+    }
+    var showBatteryView: Bool {
+        get { layout.showBatteryView }
+        set { updateLayout(\.showBatteryView, value: newValue, key: Key.showBatteryView) }
+    }
+    var showBatteryLabel: Bool {
+        get { layout.showBatteryLabel }
+        set { updateLayout(\.showBatteryLabel, value: newValue, key: Key.showBatteryLabel) }
+    }
+    var headerFontSize: Double {
+        get { layout.headerFontSize }
+        set { updateLayout(\.headerFontSize, value: ReaderTypographyLimits.clamped(newValue, to: ReaderTypographyLimits.headerFontSize), key: Key.headerFontSize) }
+    }
+    var headerFontWeight: Double {
+        get { layout.headerFontWeight }
+        set { updateLayout(\.headerFontWeight, value: ReaderTypographyLimits.clamped(newValue, to: ReaderTypographyLimits.headerFontWeight), key: Key.headerFontWeight) }
+    }
+    var footerFontSize: Double {
+        get { layout.footerFontSize }
+        set { updateLayout(\.footerFontSize, value: ReaderTypographyLimits.clamped(newValue, to: ReaderTypographyLimits.footerFontSize), key: Key.footerFontSize) }
+    }
+    var footerFontWeight: Double {
+        get { layout.footerFontWeight }
+        set { updateLayout(\.footerFontWeight, value: ReaderTypographyLimits.clamped(newValue, to: ReaderTypographyLimits.footerFontWeight), key: Key.footerFontWeight) }
+    }
+    var showChapterTitle: Bool {
+        get { layout.showChapterTitle }
+        set { updateLayout(\.showChapterTitle, value: newValue, key: Key.showChapterTitle) }
+    }
+    var showChapterProgress: Bool {
+        get { layout.showChapterProgress }
+        set { updateLayout(\.showChapterProgress, value: newValue, key: Key.showChapterProgress) }
+    }
+    var showBookProgress: Bool {
+        get { layout.showBookProgress }
+        set { updateLayout(\.showBookProgress, value: newValue, key: Key.showBookProgress) }
+    }
+    @Published var readerTutorialCompleted: Bool { didSet { defaults.set(readerTutorialCompleted, forKey: Key.readerTutorialCompleted) } }
+    @Published var readerTutorialNeverShow: Bool { didSet { defaults.set(readerTutorialNeverShow, forKey: Self.readerTutorialNeverShowKey) } }
+    @Published var hapticsEnabled: Bool {
+        didSet {
+            defaults.set(hapticsEnabled, forKey: Key.hapticsEnabled)
+        }
+    }
+
+    init(
+        defaults: UserDefaults = .standard,
+        premiumGate: PremiumGate? = nil,
+        migrationSafeArea: UIEdgeInsets? = nil
+    ) {
+        _ = ReaderAppearanceLibrary.shared
+        self.defaults = defaults
+        let bookAppearanceGate = premiumGate ?? PremiumGate.current
+        self.bookAppearanceGate = bookAppearanceGate
+        allowsBookAppearance = bookAppearanceGate?.allows(.readerBookAppearance) ?? true
+        standardThemeIndex = defaults.integer(forKey: Key.themeIndex)
+        preferredNightThemeIndex = defaults.object(forKey: Key.preferredNightTheme) as? Int
+        previousThemeIndex = defaults.integer(forKey: Key.previousThemeIndex)
+        standardLayout = Self.loadStandardLayout(
+            from: defaults,
+            deviceClass: Self.defaultDeviceClass,
+            migrationSafeArea: migrationSafeArea
+        )
+        fanjianMode = defaults.integer(forKey: Key.fanjianMode)
+        iPadDoubleCol = defaults.bool(forKey: Key.iPadDoubleCol)
+        keepScreenOn = defaults.bool(forKey: Key.keepScreenOn)
+        standardAutoDarkMode = defaults.bool(forKey: Key.autoDarkMode)
+        autoHideHomeIndicator = defaults.object(forKey: Key.autoHideHomeIndicator) as? Bool ?? true
+        statusBarStatus = defaults.integer(forKey: Key.statusBarStatus)
+        turnPageType = defaults.object(forKey: Key.turnPageType) as? Int ?? 0
+        pageTurnAnimationEnabled = defaults.object(forKey: Key.pageTurnAnimationEnabled) as? Bool ?? true
+        readerTutorialCompleted = defaults.bool(forKey: Key.readerTutorialCompleted)
+        readerTutorialNeverShow = defaults.bool(forKey: Self.readerTutorialNeverShowKey)
+        hapticsEnabled = defaults.object(forKey: Key.hapticsEnabled) as? Bool ?? true
+
+        fontObserver = NotificationCenter.default.addObserver(
+            forName: .readerFontDidChange,
+            object: nil,
+            queue: .main
+        ) { [weak self] notification in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                let newFont = (notification.userInfo?["fontName"] as? String) ?? self.defaults.string(forKey: Key.fontName) ?? ""
+                if self.standardLayout.fontName != newFont {
+                    self.standardLayout.fontName = newFont
+                }
+            }
+        }
+        dialogueHighlightObserver = NotificationCenter.default.addObserver(
+            forName: Self.dialogueHighlightDidChange,
+            object: defaults,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.dialogueHighlightRevision &+= 1 }
+        }
+        standardLayoutReloadObserver = NotificationCenter.default.addObserver(
+            forName: Self.standardLayoutReloaded,
+            object: defaults,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.syncStandardPreferencesFromDefaults() }
+        }
+        bookAppearanceAccessObservation = bookAppearanceGate?.accessChanges(for: .readerBookAppearance).sink { [weak self] allowed in
+            MainActor.assumeIsolated {
+                guard let self, self.allowsBookAppearance != allowed else { return }
+                self.allowsBookAppearance = allowed
+            }
+        }
+        bookAppearanceUpdatesObservation = Self.bookAppearanceUpdates.sink { [weak self] update in
+            guard let self, self.defaults === update.defaults,
+                  self.bookAppearance?.scope.bookID == update.bookID,
+                  self.bookAppearance?.saved != update.profile else { return }
+            self.bookAppearance?.saved = update.profile
+        }
+        globalAppearance = Self.loadAndMigrateGlobalAppearance(from: defaults, migrationSafeArea: migrationSafeArea)
+        globalAppearanceUpdatesObservation = Self.globalAppearanceUpdates.sink { [weak self] update in
+            guard let self, self.defaults === update.defaults,
+                  self.globalAppearance != update.profile else { return }
+            self.globalAppearance = update.profile
+        }
+        themeRemovedUpdatesObservation = Self.themeRemovedUpdates.sink { [weak self] update in
+            guard let self, self.defaults === update.defaults else { return }
+            if self.standardThemeIndex == update.removedIndex {
+                self.standardThemeIndex = update.fallbackIndex
+            }
+            if self.previousThemeIndex == update.removedIndex {
+                self.previousThemeIndex = 0
+            }
+            if self.preferredNightThemeIndex == update.removedIndex {
+                self.preferredNightThemeIndex = nil
+            }
+        }
+    }
+
+    private static func loadStandardLayout(
+        from defaults: UserDefaults,
+        deviceClass: ReaderLayoutPreset.DeviceClass,
+        migrationSafeArea: UIEdgeInsets? = nil
+    ) -> ReaderLayoutPreferences {
+        let rawPresetID = defaults.string(forKey: Key.layoutPresetID)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let storedPresetID = (rawPresetID?.isEmpty == false) ? rawPresetID! : "default1"
+        let preset = ReaderLayoutPreset.preset(
+            id: storedPresetID,
+            deviceClass: deviceClass
+        )
+        let typography = preset.typography
+        Self.migrateWidgetVerticalMarginsToRelative(defaults: defaults, safeAreaInsets: migrationSafeArea)
+        Self.migrateMarginsToExtraSpace(defaults: defaults, preset: preset, deviceClass: deviceClass)
+        let storedHorizontal = defaults.object(forKey: Key.horizontalPadding) as? Double
+        let storedTop = defaults.object(forKey: Key.topMargin) as? Double
+        let storedBottom = defaults.object(forKey: Key.bottomMargin) as? Double
+        let isLegacyPadPreset = storedHorizontal == 44 && storedTop == 87 && storedBottom == 60
+        let horizontalPadding = ReaderTypographyLimits.clamped(
+            (isLegacyPadPreset ? nil : storedHorizontal) ?? preset.horizontalMargin,
+            to: ReaderTypographyLimits.horizontalPadding
+        )
+        let widgetLeft = ReaderTypographyLimits.clamped(
+            (isLegacyPadPreset ? nil : (defaults.object(forKey: Key.widgetLeft) as? Double)) ?? preset.widgetLeft,
+            to: ReaderTypographyLimits.widgetHorizontal
+        )
+        let widgetRight = ReaderTypographyLimits.clamped(
+            (isLegacyPadPreset ? nil : (defaults.object(forKey: Key.widgetRight) as? Double)) ?? preset.widgetRight,
+            to: ReaderTypographyLimits.widgetHorizontal
+        )
+        let widgetTitleLeft = ReaderTypographyLimits.clamped(
+            (isLegacyPadPreset ? nil : (defaults.object(forKey: Key.widgetTitleLeft) as? Double)) ?? preset.widgetTitleLeft,
+            to: ReaderTypographyLimits.widgetHorizontal
+        )
+        let legacyGlobals = ReaderLayoutLegacyGlobalDefaults(defaults: defaults)
+        let headerFollowsBody = (defaults.object(forKey: Key.headerHorizontalFollowsBody) as? Bool)
+            ?? (abs(widgetTitleLeft - horizontalPadding) < 0.01)
+        let footerFollowsBody = (defaults.object(forKey: Key.footerHorizontalFollowsBody) as? Bool)
+            ?? (abs(widgetLeft - horizontalPadding) < 0.01 && abs(widgetRight - horizontalPadding) < 0.01)
+
+        return ReaderLayoutPreferences(
+            fontName: defaults.string(forKey: Key.fontName) ?? "",
+            fontSize: ReaderTypographyLimits.clamped(defaults.object(forKey: Key.fontSize) as? Double ?? 20, to: ReaderTypographyLimits.fontSize),
+            layoutPresetID: storedPresetID,
+            alignmentRaw: min(max(defaults.object(forKey: Key.alignmentRaw) as? Int ?? preset.alignmentRaw, 0), 3),
+            lineSpacing: ReaderTypographyLimits.clamped(defaults.object(forKey: Key.lineSpacing) as? Double ?? preset.lineSpacing, to: ReaderTypographyLimits.lineSpacing),
+            horizontalPadding: horizontalPadding,
+            verticalPadding: (isLegacyPadPreset ? nil : (defaults.object(forKey: Key.verticalPadding) as? Double)) ?? preset.topMargin,
+            topMargin: ReaderTypographyLimits.clampedWidgetOffset((isLegacyPadPreset ? nil : storedTop) ?? preset.topMargin, to: ReaderTypographyLimits.topMargin),
+            bottomMargin: ReaderTypographyLimits.clampedWidgetOffset((isLegacyPadPreset ? nil : storedBottom) ?? preset.bottomMargin, to: ReaderTypographyLimits.bottomMargin),
+            widgetLeft: widgetLeft,
+            widgetRight: widgetRight,
+            widgetBottom: ReaderTypographyLimits.clampedWidgetOffset((isLegacyPadPreset ? nil : (defaults.object(forKey: Key.widgetBottom) as? Double)) ?? preset.widgetBottom, to: ReaderTypographyLimits.widgetBottom),
+            widgetTitleLeft: widgetTitleLeft,
+            widgetTitleTop: ReaderTypographyLimits.clampedWidgetOffset((isLegacyPadPreset ? nil : (defaults.object(forKey: Key.widgetTitleTop) as? Double)) ?? preset.widgetTitleTop, to: ReaderTypographyLimits.widgetTitleTop),
+            headIndentCharacters: ReaderTypographyLimits.clamped(defaults.object(forKey: Key.headIndentCharacters) as? Double ?? typography.headIndentCharacters, to: ReaderTypographyLimits.headIndentCharacters),
+            fontWeight: ReaderTypographyLimits.clamped(defaults.object(forKey: Key.fontWeight) as? Double ?? typography.fontWeight, to: ReaderTypographyLimits.fontWeight),
+            wordSpacing: ReaderTypographyLimits.clampedOneDecimal(defaults.object(forKey: Key.wordSpacing) as? Double ?? typography.wordSpacing, to: ReaderTypographyLimits.wordSpacing),
+            paragraphSpacing: ReaderTypographyLimits.clamped(defaults.object(forKey: Key.paragraphSpacing) as? Double ?? typography.paragraphSpacing, to: ReaderTypographyLimits.paragraphSpacing),
+            titleWordSpacing: ReaderTypographyLimits.clampedOneDecimal(defaults.object(forKey: Key.titleWordSpacing) as? Double ?? typography.titleWordSpacing, to: ReaderTypographyLimits.wordSpacing),
+            titleLineSpacing: ReaderTypographyLimits.clamped(defaults.object(forKey: Key.titleLineSpacing) as? Double ?? typography.titleLineSpacing, to: ReaderTypographyLimits.titleLineSpacing),
+            titleParagraphSpacing: ReaderTypographyLimits.clamped(
+                defaults.object(forKey: Key.titleParagraphSpacing) as? Double ?? typography.titleParagraphSpacing,
+                to: ReaderTypographyLimits.titleParagraphSpacingInput
+            ),
+            titleFontWeight: ReaderTypographyLimits.clamped(defaults.object(forKey: Key.titleFontWeight) as? Double ?? typography.titleFontWeight, to: ReaderTypographyLimits.titleFontWeight),
+            titleFontSizeOffset: ReaderTypographyLimits.clamped(defaults.object(forKey: Key.titleFontSizeOffset) as? Double ?? typography.titleFontSizeOffset, to: ReaderTypographyLimits.titleFontSizeOffset),
+            titleAlignmentRaw: legacyGlobals.titleAlignmentRaw,
+            typesetStyleRaw: legacyGlobals.typesetStyleRaw,
+            showChapterTitle: legacyGlobals.showChapterTitle,
+            showChapterProgress: legacyGlobals.showChapterProgress,
+            showBookProgress: legacyGlobals.showBookProgress,
+            showTime: legacyGlobals.showTime,
+            showBatteryView: legacyGlobals.showBatteryView,
+            showBatteryLabel: legacyGlobals.showBatteryLabel,
+            headerFontSize: legacyGlobals.headerFontSize,
+            headerFontWeight: legacyGlobals.headerFontWeight,
+            footerFontSize: legacyGlobals.footerFontSize,
+            footerFontWeight: legacyGlobals.footerFontWeight,
+            headerHorizontalFollowsBody: headerFollowsBody,
+            footerHorizontalFollowsBody: footerFollowsBody
+        )
+    }
+
+    /// 从 UserDefaults 重新同步最新落盘的默认排版、默认背景、自动深色和全局方案，
+    /// 避免在设置页通过 @AppStorage 修改后新建方案仍读到旧内存缓存。
+    func syncStandardPreferencesFromDefaults() {
+        let latestLayout = Self.loadStandardLayout(from: defaults, deviceClass: Self.defaultDeviceClass)
+        if standardLayout != latestLayout {
+            standardLayout = latestLayout
+        }
+        let latestThemeIndex = defaults.integer(forKey: Key.themeIndex)
+        if standardThemeIndex != latestThemeIndex {
+            standardThemeIndex = latestThemeIndex
+        }
+        let latestPreviousThemeIndex = defaults.integer(forKey: Key.previousThemeIndex)
+        if previousThemeIndex != latestPreviousThemeIndex {
+            previousThemeIndex = latestPreviousThemeIndex
+        }
+        let latestPreferredNight = defaults.object(forKey: Key.preferredNightTheme) as? Int
+        if preferredNightThemeIndex != latestPreferredNight {
+            preferredNightThemeIndex = latestPreferredNight
+        }
+        let latestAutoDarkMode = defaults.bool(forKey: Key.autoDarkMode)
+        if standardAutoDarkMode != latestAutoDarkMode {
+            standardAutoDarkMode = latestAutoDarkMode
+        }
+        let latestGlobal = loadGlobalAppearance()
+        if globalAppearance != latestGlobal {
+            globalAppearance = latestGlobal
+        }
+        if let currentBook = bookAppearance, !isAdjustingTypography {
+            let latestBook = loadBookAppearance(for: currentBook.scope.bookID)
+            if bookAppearance?.saved != latestBook {
+                bookAppearance?.saved = latestBook
+            }
+        }
+    }
+
+    deinit {
+        if let fontObserver {
+            NotificationCenter.default.removeObserver(fontObserver)
+        }
+        if let dialogueHighlightObserver {
+            NotificationCenter.default.removeObserver(dialogueHighlightObserver)
+        }
+        if let standardLayoutReloadObserver {
+            NotificationCenter.default.removeObserver(standardLayoutReloadObserver)
+        }
+    }
+
+    func bindBookAppearance(to scope: ReaderBookAppearanceScope?) {
+        let next = scope.map {
+            BookAppearance(scope: $0, saved: bookAppearance?.scope.bookID == $0.bookID
+                ? bookAppearance?.saved : loadBookAppearance(for: $0.bookID))
+        }
+        if bookAppearance != next { bookAppearance = next }
+    }
+
+    func inheritBookAppearance(from oldBookID: String, to newBookID: String) {
+        guard oldBookID != newBookID, let saved = loadBookAppearance(for: oldBookID),
+              defaults.object(forKey: Key.bookAppearancePrefix + newBookID) == nil else { return }
+        try? storeBookAppearance(saved, for: newBookID)
+    }
+
+    func editBookAppearance(using appearance: ReaderAppearanceLibrary) async throws -> ReaderBookAppearanceDraft? {
+        guard let scope = bookAppearance?.scope else { return nil }
+        try await bookAppearanceGate?.requireResolved(.readerBookAppearance)
+        try Task.checkCancellation()
+        guard let current = bookAppearance, current.scope.bookID == scope.bookID else { return nil }
+        return makeAppearanceDraft(using: appearance, bookID: scope.bookID, systemIsDark: current.scope.systemIsDark)
+    }
+
+    func editGlobalAppearance(
+        using appearance: ReaderAppearanceLibrary,
+        systemIsDark: Bool
+    ) async throws -> ReaderBookAppearanceDraft {
+        try await bookAppearanceGate?.requireResolved(.readerBookAppearance)
+        try Task.checkCancellation()
+        return makeAppearanceDraft(using: appearance, bookID: nil, systemIsDark: systemIsDark)
+    }
+
+    private func makeAppearanceDraft(
+        using appearance: ReaderAppearanceLibrary,
+        bookID: String?,
+        systemIsDark: Bool
+    ) -> ReaderBookAppearanceDraft {
+        syncStandardPreferencesFromDefaults()
+        let latestLayout = Self.loadStandardLayout(from: defaults, deviceClass: Self.defaultDeviceClass)
+        let currentThemeIndex = defaults.object(forKey: Key.themeIndex) as? Int ?? standardThemeIndex
+        let selected = appearance.theme(for: currentThemeIndex)
+        let previous = appearance.theme(for: previousThemeIndex)
+        let day = selected.isDark ? appearance.bookAppearanceTheme(for: previous.storageIndex, isDark: false) : selected
+        let night = selected.isDark ? selected : (appearance.preferredNightPaper(for: self) ?? appearance.bookAppearanceTheme(for: 11, isDark: true))
+        let defaultMode: ReaderBookAppearanceProfile.Mode = standardAutoDarkMode
+            ? .system
+            : (selected.isDark ? .night : .day)
+
+        let freshDefaultProfile = ReaderBookAppearanceProfile(
+            enabled: false,
+            mode: defaultMode,
+            day: .init(
+                themeIndex: day.storageIndex,
+                customThemeID: appearance.customThemeID(for: day.storageIndex),
+                layout: latestLayout
+            ),
+            night: .init(
+                themeIndex: night.storageIndex,
+                customThemeID: appearance.customThemeID(for: night.storageIndex),
+                layout: latestLayout
+            )
+        )
+
+        let storedGlobal = loadGlobalAppearance()
+        let globalProfile = storedGlobal ?? freshDefaultProfile
+
+        let storedBook = bookID.flatMap { loadBookAppearance(for: $0) }
+        let bookSeed = (storedGlobal?.enabled == true ? storedGlobal : nil) ?? freshDefaultProfile
+        let bookProfile = storedBook ?? ReaderBookAppearanceProfile(
+            enabled: false,
+            mode: bookSeed.mode,
+            day: bookSeed.day,
+            night: bookSeed.night
+        )
+
+        let initialTab: ReaderBookAppearanceDraft.ScopeTab = (bookID != nil && storedBook?.enabled == true) ? .book : .global
+        return ReaderBookAppearanceDraft(
+            bookID: bookID,
+            systemIsDark: systemIsDark,
+            globalProfileAtOpen: storedGlobal,
+            globalProfile: globalProfile,
+            bookProfileAtOpen: storedBook,
+            bookProfile: bookProfile,
+            initialTab: initialTab
+        )
+    }
+
+    func saveBookAppearance(
+        _ draft: ReaderBookAppearanceDraft,
+        using appearance: ReaderAppearanceLibrary? = nil
+    ) async throws {
+        try await bookAppearanceGate?.requireResolved(.readerBookAppearance)
+        try Task.checkCancellation()
+        if let bookID = draft.bookID {
+            guard bookAppearance?.scope.bookID == bookID else { throw CancellationError() }
+            guard loadBookAppearance(for: bookID) == draft.bookProfileAtOpen else {
+                throw ReaderAppearanceError.invalid("这本书的阅读方案已更新，请关闭后重新打开。")
+            }
+        }
+        guard loadGlobalAppearance() == draft.globalProfileAtOpen else {
+            throw ReaderAppearanceError.invalid("全局阅读方案已更新，请关闭后重新打开。")
+        }
+
+        let resolvedAppearance = appearance ?? (defaults === UserDefaults.standard ? .shared : nil)
+        var didMutate = false
+        if draft.globalProfile != draft.globalProfileAtOpen,
+           (draft.globalProfileAtOpen != nil || draft.globalProfile.enabled) {
+            let stampedGlobal = Self.stampingCustomThemeIDs(on: draft.globalProfile, using: resolvedAppearance)
+            try storeGlobalAppearance(stampedGlobal)
+            didMutate = true
+        }
+
+        if let bookID = draft.bookID,
+           draft.bookProfile != draft.bookProfileAtOpen,
+           (draft.bookProfileAtOpen != nil || draft.bookProfile.enabled) {
+            let stampedBook = Self.stampingCustomThemeIDs(on: draft.bookProfile, using: resolvedAppearance)
+            try storeBookAppearance(stampedBook, for: bookID)
+            didMutate = true
+        }
+
+        if didMutate {
+            clearSessionAppearanceOverride()
+        }
+    }
+
+    @discardableResult
+    func applyBookAppearanceTheme(_ selected: ReaderThemeOption) -> Bool {
+        guard let isDark = bookAppearanceIsDark else { return false }
+        updateBookAppearance {
+            $0[selected.isDark].themeIndex = selected.storageIndex
+            $0[selected.isDark].customThemeID = selected.isCustom ? selected.id : nil
+            if selected.isDark != isDark { $0.mode = selected.isDark ? .night : .day }
+        }
+        return true
+    }
+
+    static func stampingCustomThemeIDs(
+        on profile: ReaderBookAppearanceProfile,
+        using appearance: ReaderAppearanceLibrary?
+    ) -> ReaderBookAppearanceProfile {
+        var resolved = profile
+        func stamp(_ variant: inout ReaderBookAppearanceProfile.Variant) {
+            if variant.themeIndex >= 0 {
+                variant.customThemeID = nil
+            } else if let matchedID = appearance?.customThemeID(for: variant.themeIndex) {
+                variant.customThemeID = matchedID
+            }
+        }
+        stamp(&resolved.day)
+        stamp(&resolved.night)
+        return resolved
+    }
+
+    static func reconcileGlobalAppearanceForRestore(
+        _ profile: ReaderBookAppearanceProfile,
+        using appearance: ReaderAppearanceLibrary?
+    ) -> (profile: ReaderBookAppearanceProfile, fallback: BackupGlobalAppearanceRestoreFallback) {
+        var resolved = profile
+        var fallback = BackupGlobalAppearanceRestoreFallback()
+
+        func reconcile(_ variant: inout ReaderBookAppearanceProfile.Variant, isDark: Bool) -> Bool {
+            if variant.themeIndex >= 0 {
+                variant.customThemeID = nil
+                return false
+            }
+            if let customID = variant.customThemeID,
+               let matched = appearance?.importedTheme(matchingCustomThemeID: customID),
+               matched.option.isDark == isDark {
+                variant.themeIndex = matched.storageIndex
+                variant.customThemeID = matched.id.uuidString
+                return false
+            }
+            variant.themeIndex = isDark
+                ? ReaderAppearanceLibrary.defaultNightFallbackThemeIndex
+                : ReaderAppearanceLibrary.defaultDayFallbackThemeIndex
+            variant.customThemeID = nil
+            return true
+        }
+
+        fallback.dayFellBack = reconcile(&resolved.day, isDark: false)
+        fallback.nightFellBack = reconcile(&resolved.night, isDark: true)
+        return (resolved, fallback)
+    }
+
+    func toggleBookAppearance() -> Bool {
+        guard let isDark = bookAppearanceIsDark else { return false }
+        updateBookAppearance { $0.mode = isDark ? .day : .night }
+        return true
+    }
+
+    static func decodeAppearanceProfileWithMigrationInfo(
+        defaults: UserDefaults,
+        key: String,
+        migrationSafeArea: UIEdgeInsets? = nil
+    ) -> (profile: ReaderBookAppearanceProfile, didBackfillLegacyFields: Bool, hasDeferredVerticalWidgetMigration: Bool)? {
+        let decoder = JSONDecoder()
+        let tracker = ReaderLayoutLegacyMigrationTracker()
+        decoder.userInfo[ReaderLayoutPreferences.legacyGlobalDefaultsUserInfoKey] =
+            ReaderLayoutLegacyGlobalDefaults(defaults: defaults)
+        decoder.userInfo[ReaderLayoutPreferences.legacyMigrationTrackerUserInfoKey] = tracker
+        if let migrationSafeArea {
+            decoder.userInfo[ReaderLayoutPreferences.migrationSafeAreaUserInfoKey] = migrationSafeArea
+        }
+        if let data = defaults.data(forKey: key),
+           let decoded = try? decoder.decode(ReaderBookAppearanceProfile.self, from: data) {
+            return (decoded, tracker.didBackfillLegacyFields, tracker.hasDeferredVerticalWidgetMigration)
+        }
+        tracker.didBackfillLegacyFields = false
+        tracker.hasDeferredVerticalWidgetMigration = false
+        if let json = defaults.string(forKey: key),
+           let data = json.data(using: .utf8),
+           let decoded = try? decoder.decode(ReaderBookAppearanceProfile.self, from: data) {
+            return (decoded, tracker.didBackfillLegacyFields, tracker.hasDeferredVerticalWidgetMigration)
+        }
+        return nil
+    }
+
+    static func decodeAppearanceProfile(
+        defaults: UserDefaults,
+        key: String,
+        migrationSafeArea: UIEdgeInsets? = nil
+    ) -> ReaderBookAppearanceProfile? {
+        decodeAppearanceProfileWithMigrationInfo(
+            defaults: defaults,
+            key: key,
+            migrationSafeArea: migrationSafeArea
+        )?.profile
+    }
+
+    static func loadAndMigrateGlobalAppearance(
+        from defaults: UserDefaults,
+        migrationSafeArea: UIEdgeInsets? = nil
+    ) -> ReaderBookAppearanceProfile? {
+        guard let result = decodeAppearanceProfileWithMigrationInfo(
+            defaults: defaults,
+            key: Key.globalAppearance,
+            migrationSafeArea: migrationSafeArea
+        ) else {
+            return nil
+        }
+        if result.didBackfillLegacyFields,
+           !result.hasDeferredVerticalWidgetMigration,
+           let data = try? JSONEncoder().encode(result.profile),
+           let json = String(data: data, encoding: .utf8) {
+            defaults.set(json, forKey: Key.globalAppearance)
+        }
+        return result.profile
+    }
+
+    static func loadAndMigrateBookAppearance(
+        for bookID: String,
+        from defaults: UserDefaults,
+        migrationSafeArea: UIEdgeInsets? = nil
+    ) -> ReaderBookAppearanceProfile? {
+        let key = Key.bookAppearancePrefix + bookID
+        guard let result = decodeAppearanceProfileWithMigrationInfo(
+            defaults: defaults,
+            key: key,
+            migrationSafeArea: migrationSafeArea
+        ) else {
+            return nil
+        }
+        if result.didBackfillLegacyFields,
+           !result.hasDeferredVerticalWidgetMigration,
+           let data = try? JSONEncoder().encode(result.profile) {
+            defaults.set(data, forKey: key)
+        }
+        return result.profile
+    }
+
+    static func notifyGlobalAppearanceUpdated(_ profile: ReaderBookAppearanceProfile?, in defaults: UserDefaults) {
+        globalAppearanceUpdates.send((defaults, profile))
+    }
+
+    static func notifyGlobalAppearanceReloaded(in defaults: UserDefaults) {
+        let profile = loadAndMigrateGlobalAppearance(from: defaults)
+        globalAppearanceUpdates.send((defaults, profile))
+    }
+
+    static func notifyStandardLayoutReloaded(in defaults: UserDefaults) {
+        NotificationCenter.default.post(name: standardLayoutReloaded, object: defaults)
+    }
+
+    static func notifyBookAppearanceUpdated(
+        _ profile: ReaderBookAppearanceProfile,
+        bookID: String,
+        in defaults: UserDefaults
+    ) {
+        bookAppearanceUpdates.send((defaults, bookID, profile))
+    }
+
+    static func notifyThemeRemoved(removedIndex: Int, fallbackIndex: Int, in defaults: UserDefaults) {
+        themeRemovedUpdates.send((defaults, removedIndex, fallbackIndex))
+    }
+
+    private func loadGlobalAppearance() -> ReaderBookAppearanceProfile? {
+        Self.loadAndMigrateGlobalAppearance(from: defaults)
+    }
+
+    private func storeGlobalAppearance(_ profile: ReaderBookAppearanceProfile) throws {
+        let data = try JSONEncoder().encode(profile)
+        guard let json = String(data: data, encoding: .utf8) else {
+            throw ReaderAppearanceError.invalid("无法编码全局阅读方案。")
+        }
+        defaults.set(json, forKey: Key.globalAppearance)
+        globalAppearance = profile
+        Self.globalAppearanceUpdates.send((defaults, profile))
+    }
+
+    private func loadBookAppearance(for bookID: String) -> ReaderBookAppearanceProfile? {
+        Self.loadAndMigrateBookAppearance(for: bookID, from: defaults)
+    }
+
+    private func storeBookAppearance(_ profile: ReaderBookAppearanceProfile, for bookID: String) throws {
+        let data = try JSONEncoder().encode(profile)
+        defaults.set(data, forKey: Key.bookAppearancePrefix + bookID)
+        // Deliver on the main actor before a second window can edit its cached copy.
+        Self.bookAppearanceUpdates.send((defaults, bookID, profile))
+    }
+
+    private func updateBookAppearance(persist: Bool = true, _ update: (inout ReaderBookAppearanceProfile) -> Void) {
+        guard let target = activeAppearanceTarget else { return }
+        var next = target.profile
+        update(&next)
+        guard next != target.profile else { return }
+        switch target {
+        case .book(let bookID, _):
+            if persist {
+                try? storeBookAppearance(next, for: bookID)
+            } else {
+                bookAppearance?.saved = next
+            }
+        case .global:
+            if persist {
+                try? storeGlobalAppearance(next)
+            } else {
+                globalAppearance = next
+            }
+        }
+    }
+
+    var currentLayoutEditScopeToken: ReaderLayoutEditScopeToken {
+        guard let target = activeAppearanceTarget, let isDark = bookAppearanceIsDark else {
+            return .standard
+        }
+        switch target {
+        case .book(let bookID, _):
+            return .book(bookID: bookID, isDark: isDark)
+        case .global:
+            return .global(isDark: isDark)
+        }
+    }
+
+    private static func scopeBadgeText(for token: ReaderLayoutEditScopeToken) -> String {
+        switch token {
+        case .standard:
+            return String(localized: "默认设置")
+        case .global(let isDark):
+            return isDark ? String(localized: "全局 · 夜间") : String(localized: "全局 · 白天")
+        case .book(_, let isDark):
+            return isDark ? String(localized: "仅本书 · 夜间") : String(localized: "仅本书 · 白天")
+        }
+    }
+
+    func makeLayoutEditSession(forceStandard: Bool = false) -> ReaderLayoutEditSession {
+        if forceStandard {
+            syncStandardPreferencesFromDefaults()
+            let initial = standardLayout
+            return ReaderLayoutEditSession(
+                scopeToken: .standard,
+                scopeBadgeText: Self.scopeBadgeText(for: .standard),
+                forceStandard: true,
+                initialLayout: initial,
+                draft: initial
+            )
+        }
+        let token = currentLayoutEditScopeToken
+        let initial = layout
+        return ReaderLayoutEditSession(
+            scopeToken: token,
+            scopeBadgeText: Self.scopeBadgeText(for: token),
+            forceStandard: false,
+            initialLayout: initial,
+            draft: initial
+        )
+    }
+
+    func commitLayoutEditSession(_ session: ReaderLayoutEditSession) throws {
+        let validated = session.draft.validated()
+        if session.forceStandard {
+            standardLayout = validated
+            persistStandardLayout(validated)
+            Self.notifyStandardLayoutReloaded(in: defaults)
+            return
+        }
+        guard currentLayoutEditScopeToken == session.scopeToken else {
+            throw ReaderAppearanceError.invalid("当前编辑目标已变化（原目标：\(session.scopeBadgeText)），已阻止误写，请关闭后重新打开。")
+        }
+        try commitFullLayout(validated, for: session.scopeToken)
+    }
+
+    private func commitFullLayout(
+        _ next: ReaderLayoutPreferences,
+        for token: ReaderLayoutEditScopeToken
+    ) throws {
+        switch token {
+        case .book(let bookID, let isDark):
+            guard case .book(let activeBookID, var profile) = activeAppearanceTarget,
+                  activeBookID == bookID else {
+                throw ReaderAppearanceError.invalid("当前书籍方案已变化，请关闭后重新打开。")
+            }
+            guard profile[isDark].layout != next else { return }
+            profile[isDark].layout = next
+            try storeBookAppearance(profile, for: bookID)
+        case .global(let isDark):
+            guard case .global(var profile) = activeAppearanceTarget else {
+                throw ReaderAppearanceError.invalid("全局方案状态已变化，请关闭后重新打开。")
+            }
+            guard profile[isDark].layout != next else { return }
+            profile[isDark].layout = next
+            try storeGlobalAppearance(profile)
+        case .standard:
+            guard standardLayout != next else { return }
+            standardLayout = next
+            persistStandardLayout(next)
+            Self.notifyStandardLayoutReloaded(in: defaults)
+        }
+    }
+
+    static func applyingBuiltInPreset(
+        _ preset: ReaderLayoutPreset,
+        to base: ReaderLayoutPreferences
+    ) -> ReaderLayoutPreferences {
+        var next = base
+        next.layoutPresetID = preset.id
+        next.alignmentRaw = preset.alignmentRaw
+        next.lineSpacing = preset.lineSpacing
+        next.horizontalPadding = preset.horizontalMargin
+        next.verticalPadding = preset.topMargin
+        next.topMargin = preset.topMargin
+        next.bottomMargin = preset.bottomMargin
+        next.widgetLeft = preset.widgetLeft
+        next.widgetRight = preset.widgetRight
+        next.widgetBottom = preset.widgetBottom
+        next.widgetTitleLeft = preset.widgetTitleLeft
+        next.widgetTitleTop = preset.widgetTitleTop
+        next.headerHorizontalFollowsBody = true
+        next.footerHorizontalFollowsBody = true
+        next.headIndentCharacters = preset.typography.headIndentCharacters
+        next.fontWeight = preset.typography.fontWeight
+        next.wordSpacing = preset.typography.wordSpacing
+        next.paragraphSpacing = preset.typography.paragraphSpacing
+        next.titleWordSpacing = preset.typography.titleWordSpacing
+        next.titleLineSpacing = preset.typography.titleLineSpacing
+        next.titleParagraphSpacing = preset.typography.titleParagraphSpacing
+        next.titleFontWeight = preset.typography.titleFontWeight
+        next.titleFontSizeOffset = preset.typography.titleFontSizeOffset
+        return next
+    }
+
+    private func updateLayout<Value: Equatable>(_ path: WritableKeyPath<ReaderLayoutPreferences, Value>, value: Value, key: String) {
+        guard layout[keyPath: path] != value else { return }
+        var next = layout
+        next[keyPath: path] = value
+        if let isDark = bookAppearanceIsDark {
+            updateBookAppearance(persist: !isAdjustingTypography) { $0[isDark].layout = next }
+            return
+        }
+        standardLayout = next
+        if !isAdjustingTypography {
+            defaults.set(value, forKey: key)
+            if key == Key.widgetTitleTop || key == Key.widgetBottom {
+                defaults.set(true, forKey: Key.widgetVerticalMarginsAreRelative)
+            }
+        }
+    }
+
+    func setTypographyEditing(_ editing: Bool) {
+        guard isAdjustingTypography != editing else { return }
+        isAdjustingTypography = editing
+        ReaderPerformance.event(editing ? "TypographyEditingBegin" : "TypographyEditingEnd")
+        if !editing { persistLayout() }
+    }
+
+    private func persistLayout() {
+        if let target = activeAppearanceTarget {
+            switch target {
+            case .book(let bookID, let profile):
+                try? storeBookAppearance(profile, for: bookID)
+            case .global(let profile):
+                try? storeGlobalAppearance(profile)
+            }
+            return
+        }
+        persistStandardLayout(standardLayout)
+    }
+
+    private func persistStandardLayout(_ layout: ReaderLayoutPreferences) {
+        defaults.set(layout.fontName, forKey: Key.fontName)
+        defaults.set(layout.fontSize, forKey: Key.fontSize)
+        defaults.set(layout.layoutPresetID, forKey: Key.layoutPresetID)
+        defaults.set(layout.alignmentRaw, forKey: Key.alignmentRaw)
+        defaults.set(layout.lineSpacing, forKey: Key.lineSpacing)
+        defaults.set(layout.horizontalPadding, forKey: Key.horizontalPadding)
+        defaults.set(layout.verticalPadding, forKey: Key.verticalPadding)
+        defaults.set(layout.topMargin, forKey: Key.topMargin)
+        defaults.set(layout.bottomMargin, forKey: Key.bottomMargin)
+        defaults.set(layout.widgetLeft, forKey: Key.widgetLeft)
+        defaults.set(layout.widgetRight, forKey: Key.widgetRight)
+        defaults.set(layout.widgetBottom, forKey: Key.widgetBottom)
+        defaults.set(layout.widgetTitleLeft, forKey: Key.widgetTitleLeft)
+        defaults.set(layout.widgetTitleTop, forKey: Key.widgetTitleTop)
+        defaults.set(true, forKey: Key.widgetVerticalMarginsAreRelative)
+        defaults.set(layout.headerHorizontalFollowsBody, forKey: Key.headerHorizontalFollowsBody)
+        defaults.set(layout.footerHorizontalFollowsBody, forKey: Key.footerHorizontalFollowsBody)
+        defaults.set(layout.headIndentCharacters, forKey: Key.headIndentCharacters)
+        defaults.set(layout.fontWeight, forKey: Key.fontWeight)
+        defaults.set(layout.wordSpacing, forKey: Key.wordSpacing)
+        defaults.set(layout.paragraphSpacing, forKey: Key.paragraphSpacing)
+        defaults.set(layout.titleWordSpacing, forKey: Key.titleWordSpacing)
+        defaults.set(layout.titleLineSpacing, forKey: Key.titleLineSpacing)
+        defaults.set(layout.titleParagraphSpacing, forKey: Key.titleParagraphSpacing)
+        defaults.set(layout.titleFontWeight, forKey: Key.titleFontWeight)
+        defaults.set(layout.titleFontSizeOffset, forKey: Key.titleFontSizeOffset)
+        defaults.set(layout.titleAlignmentRaw, forKey: Key.titleAlignmentRaw)
+        defaults.set(layout.typesetStyleRaw, forKey: Key.typesetStyle)
+        defaults.set(layout.showChapterTitle, forKey: Key.showChapterTitle)
+        defaults.set(layout.showChapterProgress, forKey: Key.showChapterProgress)
+        defaults.set(layout.showBookProgress, forKey: Key.showBookProgress)
+        defaults.set(layout.showTime, forKey: Key.showTime)
+        defaults.set(layout.showBatteryView, forKey: Key.showBatteryView)
+        defaults.set(layout.showBatteryLabel, forKey: Key.showBatteryLabel)
+        defaults.set(layout.headerFontSize, forKey: Key.headerFontSize)
+        defaults.set(layout.headerFontWeight, forKey: Key.headerFontWeight)
+        defaults.set(layout.footerFontSize, forKey: Key.footerFontSize)
+        defaults.set(layout.footerFontWeight, forKey: Key.footerFontWeight)
+    }
+
+    /// 将旧版绝对坐标的页眉上边距/页脚下边距一次性换算为新版「相对安全基准位置偏移」：
+    /// 负数保持原值，非负数按旧版实际显示位置换算 `max(0, oldValue - baseline)`。
+    /// 不硬编码设备安全区：若未显式传入且当前窗口尚未挂载，则延后至窗口就绪再执行，避免误用 `.zero` 覆盖标记。
+    @discardableResult
+    static func migrateWidgetVerticalMarginsToRelative(
+        defaults: UserDefaults,
+        safeAreaInsets: UIEdgeInsets? = nil
+    ) -> Bool {
+        guard !defaults.bool(forKey: Key.widgetVerticalMarginsAreRelative) else { return false }
+        let storedTitleTop = defaults.object(forKey: Key.widgetTitleTop) as? Double
+        let storedBottom = defaults.object(forKey: Key.widgetBottom) as? Double
+        guard storedTitleTop != nil || storedBottom != nil else {
+            defaults.set(true, forKey: Key.widgetVerticalMarginsAreRelative)
+            return false
+        }
+        guard let resolvedSafeArea = safeAreaInsets ?? ReaderViewportLayout.currentWindowSafeAreaInsetsIfAvailable() else {
+            return false
+        }
+        if let storedTitleTop {
+            let migrated = ReaderViewportLayout.migratedLegacyWidgetTitleTop(
+                storedTitleTop,
+                safeAreaTop: resolvedSafeArea.top
+            )
+            defaults.set(migrated, forKey: Key.widgetTitleTop)
+        }
+        if let storedBottom {
+            let migrated = ReaderViewportLayout.migratedLegacyWidgetBottom(
+                storedBottom,
+                safeAreaBottom: resolvedSafeArea.bottom
+            )
+            defaults.set(migrated, forKey: Key.widgetBottom)
+        }
+        defaults.set(true, forKey: Key.widgetVerticalMarginsAreRelative)
+        return true
+    }
+
+    /// 仅对单个旧版绝对坐标垂直边距值执行相对安全基准换算，不改动 `UserDefaults` 中的未包含字段，
+    /// 也不重置共用的 `widgetVerticalMarginsAreRelative` 版本标记。
+    nonisolated static func migratedLegacyVerticalWidgetMarginValue(
+        forKey key: String,
+        rawValue: Double,
+        safeAreaInsets: UIEdgeInsets
+    ) -> Double? {
+        switch key {
+        case Self.widgetTitleTopKey:
+            return ReaderViewportLayout.migratedLegacyWidgetTitleTop(
+                rawValue,
+                safeAreaTop: safeAreaInsets.top
+            )
+        case Self.widgetBottomKey:
+            return ReaderViewportLayout.migratedLegacyWidgetBottom(
+                rawValue,
+                safeAreaBottom: safeAreaInsets.bottom
+            )
+        default:
+            return nil
+        }
+    }
+
+    /// 旧版本（构建 39 及以前）存的上/下边距是「正文到屏幕边的距离」，而且只有超过状态栏、页眉标题
+    /// 或页脚占的位置才生效；现在改成在这些位置之外「额外」留的空白。换算一次：减去旧版本本来就会让出的那段，
+    /// 保持老用户的版面不变（默认值 72/46 等都换成 0）。窗口安全区此时还拿不到，按各设备类型的常见值估。
+    static func migrateMarginsToExtraSpace(
+        defaults: UserDefaults,
+        preset: ReaderLayoutPreset,
+        deviceClass: ReaderLayoutPreset.DeviceClass
+    ) {
+        guard !defaults.bool(forKey: Key.marginsAreExtraSpace) else { return }
+        defaults.set(true, forKey: Key.marginsAreExtraSpace)
+        let storedTop = defaults.object(forKey: Key.topMargin) as? Double
+        let storedBottom = defaults.object(forKey: Key.bottomMargin) as? Double
+        guard storedTop != nil || storedBottom != nil else { return }
+        // 旧 iPad 预设（44/87/60）由 init 整体换回当前预设，这里不动，免得改了数值认不出来。
+        let storedHorizontal = defaults.object(forKey: Key.horizontalPadding) as? Double
+        guard !(storedHorizontal == 44 && storedTop == 87 && storedBottom == 60) else { return }
+        let safeArea: UIEdgeInsets
+        switch deviceClass {
+        case .notch: safeArea = UIEdgeInsets(top: 59, left: 0, bottom: 34, right: 0)
+        case .phone: safeArea = UIEdgeInsets(top: 20, left: 0, bottom: 0, right: 0)
+        case .pad: safeArea = UIEdgeInsets(top: 24, left: 0, bottom: 20, right: 0)
+        }
+        func stored(_ key: String, _ fallback: Double) -> CGFloat {
+            CGFloat(defaults.object(forKey: key) as? Double ?? fallback)
+        }
+        let verticalAlreadyRelative = defaults.bool(forKey: Key.widgetVerticalMarginsAreRelative)
+        let resolvedWidgetBottom: CGFloat = {
+            guard let raw = defaults.object(forKey: Key.widgetBottom) as? Double else {
+                return CGFloat(preset.widgetBottom)
+            }
+            return verticalAlreadyRelative
+                ? CGFloat(raw)
+                : CGFloat(ReaderViewportLayout.migratedLegacyWidgetBottom(raw, safeAreaBottom: safeArea.bottom))
+        }()
+        let resolvedWidgetTitleTop: CGFloat = {
+            guard let raw = defaults.object(forKey: Key.widgetTitleTop) as? Double else {
+                return CGFloat(preset.widgetTitleTop)
+            }
+            return verticalAlreadyRelative
+                ? CGFloat(raw)
+                : CGFloat(ReaderViewportLayout.migratedLegacyWidgetTitleTop(raw, safeAreaTop: safeArea.top))
+        }()
+        let widgets = ReaderPageWidgetInsets(
+            left: stored(Key.widgetLeft, preset.widgetLeft),
+            right: stored(Key.widgetRight, preset.widgetRight),
+            bottom: resolvedWidgetBottom,
+            titleLeft: stored(Key.widgetTitleLeft, preset.widgetTitleLeft),
+            titleTop: resolvedWidgetTitleTop
+        )
+        let visibility = ReaderPageInfoVisibility(
+            showChapterTitle: defaults.object(forKey: Key.showChapterTitle) as? Bool ?? true,
+            showChapterProgress: defaults.object(forKey: Key.showChapterProgress) as? Bool ?? true,
+            showBookProgress: defaults.bool(forKey: Key.showBookProgress),
+            showTime: defaults.bool(forKey: Key.showTime),
+            showBattery: defaults.bool(forKey: Key.showBatteryView),
+            showBatteryLevel: defaults.bool(forKey: Key.showBatteryLabel)
+        )
+        let isScroll = (defaults.object(forKey: Key.turnPageType) as? Int) == 3
+        let protected = ReaderViewportLayout.protectedInsets(
+            safeAreaInsets: safeArea, widgetInsets: widgets, visibility: visibility, isScroll: isScroll
+        )
+        if let storedTop {
+            defaults.set(max(0, storedTop - Double(protected.top)).rounded(), forKey: Key.topMargin)
+        }
+        if let storedBottom {
+            defaults.set(max(0, storedBottom - Double(protected.bottom)).rounded(), forKey: Key.bottomMargin)
+        }
+    }
+
+    static var defaultDeviceClass: ReaderLayoutPreset.DeviceClass {
+        // 按当前窗口判断，而不是设备型号 / 主屏：分屏、台前调度与折叠屏展开后随窗口变化。
+        WindowMetrics.current.readerDeviceClass
+    }
+}

@@ -1,0 +1,63 @@
+import SwiftUI
+
+/// 书源管理页顶部导航栏：基于统一 `AppTopBar`，与筛选区共享底色。
+struct SiteManagerHeader<MenuContent: View>: View {
+    let totalCount: Int
+    let enabledCount: Int
+    let onBack: () -> Void
+    let onImport: () -> Void
+    @ViewBuilder let moreMenu: () -> MenuContent
+
+    var body: some View {
+        AppTopBar(
+            showsBottomDivider: false,
+            background: InkPaper.groupedCanvas,
+            leading: {
+                AppBackButton(title: "返回", action: onBack)
+                    .accessibilityIdentifier("source.manager.back.button")
+            },
+            center: {
+                VStack(spacing: 1) {
+                    Text("书源管理")
+                        .font(AppTypography.topBarTitle)
+                        .foregroundStyle(InkPaper.primaryStyle)
+                    Text("共 \(totalCount) 个 · 已启用 \(enabledCount)")
+                        .appFont(size: 11)
+                        .foregroundStyle(InkPaper.tertiaryStyle)
+                        .monospacedDigit()
+                }
+                .lineLimit(1)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("书源管理 (\(totalCount))")
+                .accessibilityValue("已启用 \(enabledCount)")
+                .accessibilityAddTraits(.isHeader)
+            },
+            trailing: {
+                HStack(spacing: AppSpacing.xSmall) {
+                    AppTopBarIconButton(
+                        systemImage: "square.and.arrow.down",
+                        accessibilityLabel: "导入书源",
+                        accessibilityIdentifier: "source.import.button",
+                        action: onImport
+                    )
+
+                    Menu {
+                        moreMenu()
+                    } label: {
+                        // 新版顶栏的图标都是无衬线描边图标，带圈的 ellipsis 在旁边显得是另一套。
+                        Image(systemName: AppSkinLayout.active.siteManager.isInk ? "ellipsis" : "ellipsis.circle")
+                            .font(.system(size: 18, weight: .medium))
+                            .foregroundStyle(AppPalette.navigationTint)
+                            .frame(
+                                width: AppControlMetrics.minimumTouchTarget,
+                                height: AppControlMetrics.minimumTouchTarget
+                            )
+                            .contentShape(Rectangle())
+                    }
+                    .accessibilityLabel("更多")
+                    .accessibilityIdentifier("source.more.button")
+                }
+            }
+        )
+    }
+}
