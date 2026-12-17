@@ -42,7 +42,7 @@ jobs:
             -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath "$RUNNER_TEMP/build-for-testing" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
-            2>&1 | tee "$RUNNER_TEMP/build-for-testing.log" | tail -80
+            2>&1 | tee "$RUNNER_TEMP/build-for-testing.log" | tail -3000
 
       - name: Archive (unsigned)
         run: |
