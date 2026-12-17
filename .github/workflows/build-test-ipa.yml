@@ -20,7 +20,7 @@ jobs:
   # archive = Release 全量编译，本身就完成"出包前确认编译"；另显式 build-for-testing
   # 验证 UI 测试目标（含之前审查意见要求的 RealSourceSearchDetailSmokeTests）可编译。
   build:
-    runs-on: macos-15-intel
+    runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@v4
 
