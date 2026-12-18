@@ -806,6 +806,7 @@ struct BookDetailView: View {
                             }
                     }
                 }
+                .glassHighlight(in: Circle())
                 .contentShape(Rectangle())
         }
         .accessibilityLabel("更多")
