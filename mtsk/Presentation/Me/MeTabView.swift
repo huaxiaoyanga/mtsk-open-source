@@ -20,7 +20,6 @@ struct MeTabView: View {
     @State private var selectedDestination: MeDestination?
     @State private var showsDictionaryRules = false
     @AppStorage(ReadingStatsHomePreference.key) private var showHomeReadingStats = ReadingStatsHomePreference.defaultValue
-    @AppStorage(BookshelfResumeCardPreference.key) private var showResumeCard = BookshelfResumeCardPreference.defaultValue
     @AppStorage("bs_notifyOnUpdate") private var notifyOnUpdate = false
     @ObservedObject private var ttsProfiles = TTSProfileStore.shared
     @AppStorage("bs_autoAddOnRead") private var autoAddOnRead = false
@@ -70,8 +69,6 @@ struct MeTabView: View {
                         }
                     Toggle(String(localized: "首页显示统计"), isOn: $showHomeReadingStats)
                         .accessibilityIdentifier("settings.home.readingStatsTab")
-                    Toggle(String(localized: "首页显示阅读进度"), isOn: $showResumeCard)
-                        .accessibilityIdentifier("settings.home.readingProgressCard")
                     Toggle("显示书架更新标记", isOn: $showsUpdateBadge)
                         .accessibilityIdentifier("settings.bookshelf.updateBadge")
                     Toggle("启动后继续上次阅读", isOn: $autoRead)
@@ -2711,8 +2708,6 @@ private struct AppearanceSettingsSection: View {
     @ObservedObject var store: AppSkinStore
     let premiumGate: PremiumGate
     @AppStorage(AppHaptics.userDefaultsKey) private var hapticsEnabled = true
-    @AppStorage(LiquidGlassSettings.modeKey) private var liquidGlassModeRaw = LiquidGlassSettings.defaultMode.rawValue
-    @AppStorage(HomeDockSettings.modeKey) private var homeDockModeRaw = HomeDockSettings.defaultMode.rawValue
     @State private var isSwitching = false
     @State private var switchTask: Task<Void, Never>?
     @State private var applyError: String?
@@ -2827,29 +2822,13 @@ private struct AppearanceSettingsSection: View {
             }
             .accessibilityIdentifier("settings.appIcons")
 
-            Picker("液态玻璃效果", selection: $liquidGlassModeRaw) {
-                ForEach(LiquidGlassMode.allCases, id: \.rawValue) { mode in
-                    Text(mode.title).tag(mode.rawValue)
-                }
-            }
-            .pickerStyle(.menu)
-            .accessibilityIdentifier("settings.liquidGlass.mode")
-
-            Picker("全新书架界面", selection: $homeDockModeRaw) {
-                ForEach(HomeDockMode.allCases, id: \.rawValue) { mode in
-                    Text(mode.title).tag(mode.rawValue)
-                }
-            }
-            .pickerStyle(.menu)
-            .accessibilityIdentifier("settings.homeDock.mode")
-
             Toggle("振动反馈", isOn: $hapticsEnabled)
                 .accessibilityIdentifier("settings.haptics.enabled")
         } header: {
             Text("外观与反馈")
         } footer: {
             VStack(alignment: .leading, spacing: 4) {
-                Text("切换界面风格后会重新加载；关闭振动反馈后，App 内的按键、目录和列表操作均不触发振动。液态玻璃在 iOS 18 及以上可用：选“自动”时随系统开启，低于 iOS 18 自动关闭；也可手动始终开启或关闭。“全新书架界面”是测试中的新布局（顶部沉浸标题 + 底部可收缩悬浮栏），默认关闭；开启后若出现显示异常，把这里改回“关闭”即可恢复原样。")
+                Text("切换界面风格后会重新加载；关闭振动反馈后，App 内的按键、目录和列表操作均不触发振动。")
                 if let reason = store.fallbackReason {
                     (Text(Image(systemName: "exclamationmark.triangle.fill")) + Text(" " + reason))
                         .foregroundStyle(.orange)

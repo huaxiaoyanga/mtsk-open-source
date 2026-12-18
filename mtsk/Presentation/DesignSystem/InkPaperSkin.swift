@@ -425,7 +425,6 @@ struct AppSegmentedControl<Value: Hashable>: View {
         }
         .frame(height: height)
         .background(Capsule(style: .continuous).fill(trackFill))
-        .glassHighlight(in: Capsule(style: .continuous))
         .accessibilityElement(children: .contain)
         .optionalAccessibilityIdentifier(accessibilityIdentifier)
     }

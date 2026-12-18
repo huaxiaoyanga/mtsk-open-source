@@ -60,11 +60,6 @@ struct mtskApp: App {
             if processInfo.arguments.contains("-ui-test-reader-pop-always") {
                 UserDefaults.standard.set(ReaderSwipeGestureAction.exitReader.rawValue, forKey: ReaderSwipeDirection.right.storageKey)
             }
-            // 启动冒烟测试要确定性地走到全新书架界面（底部 Dock）那条渲染路径。
-            if processInfo.arguments.contains("-ui-test-home-dock") {
-                UserDefaults.standard.set(HomeDockMode.on.rawValue, forKey: HomeDockSettings.modeKey)
-                UserDefaults.standard.set(LiquidGlassMode.on.rawValue, forKey: LiquidGlassSettings.modeKey)
-            }
             C15ReadingFlowFixture.applyReaderLayoutOverrides()
         }
         #endif
@@ -79,17 +74,6 @@ struct mtskApp: App {
         )
         PerfTrace.markOnce("coldStart.containerReady")
         _container = StateObject(wrappedValue: container)
-        // 启动诊断：白屏排查用。把新界面/主题/系统版本等关键状态写进 app.log，
-        // 出问题时读日志就能确认走到哪一步，不用靠猜。
-        container.logger.logRuntime(
-            "launch state: os=\(ProcessInfo.processInfo.operatingSystemVersionString)"
-            + " homeDockMode=\(UserDefaults.standard.integer(forKey: HomeDockSettings.modeKey))"
-            + " homeDockSupported=\(HomeDockSettings.systemSupportsNewUI)"
-            + " glassMode=\(UserDefaults.standard.integer(forKey: LiquidGlassSettings.modeKey))"
-            + " skin=\(UserDefaults.standard.string(forKey: "app.skin") ?? "default")",
-            category: "launch",
-            level: .info
-        )
         if let widgets {
             container.localBookLibrary.onReadingChange = { [weak widgets] in widgets?.refresh() }
             widgets.configure(container, fileURL: ReadingWidgetSnapshot.fileURL)

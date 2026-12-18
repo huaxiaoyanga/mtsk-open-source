@@ -88,10 +88,6 @@ struct AppSearchBar: View {
                 classicFieldBackground
             }
         }
-        .glassHighlight(in: RoundedRectangle(
-            cornerRadius: style == .capsule ? 22 : AppRadius.medium,
-            style: .continuous
-        ))
     }
 
     /// 新版：无描边的纸色填充，靠底色与页面区分。

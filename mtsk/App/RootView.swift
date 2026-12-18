@@ -118,7 +118,7 @@ private enum QuickGroupMoveTarget: Equatable, Identifiable {
     }
 }
 
-enum HomeMode: String, CaseIterable, Identifiable {
+private enum HomeMode: String, CaseIterable, Identifiable {
     case bookshelf = "书架"
     case discover = "发现"
     case stats = "统计"
@@ -257,16 +257,6 @@ struct RootView: View {
 
     @State private var homeMode: HomeMode = .bookshelf
     @AppStorage(ReadingStatsHomePreference.key) private var showHomeReadingStats = ReadingStatsHomePreference.defaultValue
-
-    /// 全新书架界面（沉浸顶栏 + 底部 Dock）开关，跟「液态玻璃」同款三态三值。
-    @AppStorage(HomeDockSettings.modeKey) private var homeDockModeRaw = HomeDockSettings.defaultMode.rawValue
-    /// 底部 Dock 的「+」复用原顶栏导入入口的菜单。
-    @State private var showDockImportMenu = false
-    /// 屏幕任意触摸/滚动时递增，让收缩的 Dock 自动展开。
-    @State private var dockExpandSignal = 0
-    private var homeDockEnabled: Bool {
-        HomeDockSettings.isEnabled(mode: HomeDockSettings.mode(fromRaw: homeDockModeRaw))
-    }
 
     private var visibleHomeModes: [HomeMode] {
         showHomeReadingStats ? [.bookshelf, .discover, .stats] : [.bookshelf, .discover]
@@ -760,14 +750,6 @@ struct RootView: View {
             localLibrary: localBookLibrary
         )
     }
-    // 底部 Dock 的「+」：与原顶栏导入按钮共用同一套 HomeImportMenuItems 动作。
-    .confirmationDialog("导入与书源管理", isPresented: $showDockImportMenu, titleVisibility: .visible) {
-        Button(String(localized: "扫码导入书源")) { showsQRSourceScanner = true }
-        Button(String(localized: "导入书籍或书源")) { showsDocumentImport = true }
-        Button(String(localized: "WiFi 传书与字体")) { showsWiFiTransfer = true }
-        Button(String(localized: "书源管理")) { navigationCoordinator.present(.siteManager) }
-        Button(String(localized: "取消"), role: .cancel) {}
-    }
     .alert("本地书籍", isPresented: Binding(get: { localBookLibrary.errorMessage != nil }, set: { if !$0 { localBookLibrary.errorMessage = nil } })) {
         Button("确定", role: .cancel) { localBookLibrary.errorMessage = nil }
     } message: { Text(localBookLibrary.errorMessage ?? "") }
@@ -1054,22 +1036,14 @@ struct RootView: View {
 
     private func homeRootPage(screenSize: CGSize, menuWidth: CGFloat, bottomSafeAreaInset: CGFloat) -> some View {
         let counts = shelfCounts
-        // 新界面 Dock 常驻，给三个子页面多留底部空间，避免最后一行被胶囊盖住。
-        let dockInset: CGFloat = (homeDockEnabled && !isBookshelfEditing) ? 84 : 0
         let pageHeight = screenSize.height + bottomSafeAreaInset
         return ZStack(alignment: .topLeading) {
             VStack(spacing: 0) {
-                if homeDockEnabled && homeMode == .bookshelf && !isBookshelfEditing {
-                    HomeDockHeader(title: String(localized: "书架")) {
-                        toggleDrawer(menuWidth: menuWidth)
-                    }
-                } else {
-                    homeHeader(menuWidth: menuWidth, screenWidth: screenSize.width)
-                    if HomeHeaderAppearanceKind.active.showsHeaderDivider {
-                        Divider()
-                            .overlay(Color(.separator))
-                            .inkHairlineIfRefined()
-                    }
+                homeHeader(menuWidth: menuWidth, screenWidth: screenSize.width)
+                if HomeHeaderAppearanceKind.active.showsHeaderDivider {
+                    Divider()
+                        .overlay(Color(.separator))
+                        .inkHairlineIfRefined()
                 }
 
                 ZStack {
@@ -1077,7 +1051,7 @@ struct RootView: View {
                         viewModel: bookshelfViewModel,
                         localLibrary: localBookLibrary,
                         viewportWidth: screenSize.width,
-                        bottomSafeAreaInset: bottomSafeAreaInset + dockInset,
+                        bottomSafeAreaInset: bottomSafeAreaInset,
                         displayMode: bookshelfDisplayMode,
                         selectedShelf: selectedShelf,
                         customGroups: customGroups,
@@ -1088,9 +1062,6 @@ struct RootView: View {
                         },
                         onShowPrimaryShelf: {
                             selectedShelfRaw = BookshelfShelfSelection.primary.rawValue
-                        },
-                        onUserInteraction: {
-                            if homeDockEnabled { dockExpandSignal += 1 }
                         },
                         onToast: { appState.showToast($0) },
                         onToggleDisplayMode: {
@@ -1142,7 +1113,7 @@ struct RootView: View {
                     if homeMode == .discover {
                         DiscoverView(
                             viewModel: discoverViewModel,
-                            bottomSafeAreaInset: bottomSafeAreaInset + dockInset,
+                            bottomSafeAreaInset: bottomSafeAreaInset,
                             onManageSources: { navigationCoordinator.present(.siteManager) },
                             onOpenSourceSettings: { navigationCoordinator.present(.sourceDetail(alias: $0)) },
                             onSearch: { query, sourceID in presentSearch(query: query, sourceID: sourceID) },
@@ -1154,7 +1125,7 @@ struct RootView: View {
                         ReadingStatsPage(
                             viewModel: readingStatsViewModel,
                             embedsInHome: true,
-                            bottomSafeAreaInset: bottomSafeAreaInset + dockInset
+                            bottomSafeAreaInset: bottomSafeAreaInset
                         )
                     }
                 }
@@ -1165,27 +1136,6 @@ struct RootView: View {
                 progress: homeMode == .bookshelf && menuWidth > 0 ? min(max(drawerOffset / menuWidth, 0), 1) : 0
             ))
             .offset(x: homeMode == .bookshelf ? drawerOffset : 0)
-
-            // 全新书架界面：底部 Dock 固定在屏幕底部，不跟随抽屉内容位移。
-            // 抽屉展开、多选编辑态下隐藏，避免与原生选择工具栏重叠。
-            if homeDockEnabled, !isBookshelfEditing, drawerOffset < 0.5 {
-                VStack {
-                    Spacer()
-                    HomeDockView(
-                        mode: $homeMode,
-                        showsStats: showHomeReadingStats,
-                        onSearch: { presentSearch() },
-                        onAdd: { showDockImportMenu = true },
-                        expandSignal: $dockExpandSignal
-                    )
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, bottomSafeAreaInset + 6)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-                    .accessibilityIdentifier("home.dock.host")
-                }
-                .frame(width: screenSize.width, height: pageHeight, alignment: .bottom)
-                .animation(AppMotion.navigation(reduceMotion: reduceMotion), value: isBookshelfEditing)
-            }
 
             if drawerOffset > 0.5, homeMode == .bookshelf {
                 // 参考截图里露出的书架是原色（#FAFAFA），香色抽屉不压暗，只拦截点击用来收起（对标 CWMaskView）。
@@ -3329,8 +3279,6 @@ extension View {
         fullScreenBack: FullScreenBackAction? = nil
     ) -> some View {
         // 栈底页没有可返回的地方，照旧真隐藏：它的安全区会随首页内容自己变，透明栏的高度校正跟不住。
-        // compiler(>=6.2)：scrollEdgeEffectHidden 是 iOS 26 新 API，旧版 Xcode 应急出包时走下面的分支。
-        #if compiler(>=6.2)
         if #available(iOS 26.0, *), hidden, !isNavigationRoot {
             // iOS 26 起栏一隐藏（或藏掉返回键），系统返回手势（边缘与正文左侧）就收不到触摸，左滑返回整页失效。
             // 栏和返回键都留着但看不见：NavigationBackGesture 把栏调成全透明、不接触摸，并把栏占的高度退回给页面。
@@ -3355,21 +3303,6 @@ extension View {
                                           interactiveClose: interactiveClose, fullScreenBack: fullScreenBack)
                 }
         }
-        #else
-        if #available(iOS 17.0, *) {
-            toolbar(hidden ? .hidden : .visible, for: .navigationBar)
-                .background {
-                    navigationBackGesture(isEnabled: allowsBackGesture, onInterceptedBack: onInterceptedBack,
-                                          interactiveClose: interactiveClose, fullScreenBack: fullScreenBack)
-                }
-        } else {
-            navigationBarHidden(hidden)
-                .background {
-                    navigationBackGesture(isEnabled: allowsBackGesture, onInterceptedBack: onInterceptedBack,
-                                          interactiveClose: interactiveClose, fullScreenBack: fullScreenBack)
-                }
-        }
-        #endif
     }
 
     @ViewBuilder

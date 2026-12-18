@@ -45,9 +45,6 @@ enum InkReader {
         case "target_zihao", "target_zihao_hl": return "textformat.size"
         case "target_shuaxin", "target_shuaxin_hl": return "arrow.triangle.2.circlepath"
         case "target_fanye", "target_fanye_hl": return "book.pages"
-        case "target_back", "target_back_hl": return "chevron.left"
-        case "target_more", "target_more_hl": return "ellipsis"
-        case "target_shoucang", "target_shoucang_hl": return "bookmark"
         default: return nil
         }
     }

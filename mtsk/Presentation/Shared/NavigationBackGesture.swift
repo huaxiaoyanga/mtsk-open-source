@@ -430,17 +430,12 @@ struct NavigationBackGesture: UIViewControllerRepresentable {
             }
             // Keep UIKit's transition targets and arbitration. No private KVC or
             // orphan pan recognizer is needed for a wider start region on iOS 26.
-            // compiler(>=6.2)：旧版 Xcode 没有这个 API，应急出包时走 body back pan。
-            #if compiler(>=6.2)
             if #available(iOS 26.0, *), let content = navigation.interactiveContentPopGestureRecognizer {
                 removeBodyBackPan()
                 install(on: content, isContentGesture: true)
             } else {
                 installBodyBackPan(in: navigation)
             }
-            #else
-            installBodyBackPan(in: navigation)
-            #endif
         }
 
         private func install(on gesture: UIGestureRecognizer, isContentGesture: Bool) {

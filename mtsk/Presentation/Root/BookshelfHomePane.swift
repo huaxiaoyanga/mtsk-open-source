@@ -7,12 +7,6 @@
 
 import SwiftUI
 
-/// 书架顶部「阅读进度」大卡是否显示（设置页可关，关掉后只留书架列表）。
-enum BookshelfResumeCardPreference {
-    static let key = "home.showReadingProgressCard"
-    static let defaultValue = true
-}
-
 struct HomeImportActions {
     let onScanSource: () -> Void
     let onImportDocument: () -> Void
@@ -165,8 +159,6 @@ struct BookshelfHomePane<Detail: View, Reader: View>: View {
     @ObservedObject var viewModel: BookshelfViewModel
     @ObservedObject var localLibrary: LocalBookLibrary
     @ObservedObject private var readingModeOverrides = BookReadingModeOverrideStore.shared
-    /// 顶部「阅读进度」大卡开关（设置页控制）。
-    @AppStorage(BookshelfResumeCardPreference.key) private var showResumeCard = BookshelfResumeCardPreference.defaultValue
     let viewportWidth: CGFloat
     let bottomSafeAreaInset: CGFloat
     let displayMode: BookshelfDisplayMode
@@ -176,9 +168,6 @@ struct BookshelfHomePane<Detail: View, Reader: View>: View {
     var navigationResetRevision: Int = 0
     var onOpenDiscover: (() -> Void)? = nil
     var onShowPrimaryShelf: (() -> Void)? = nil
-    /// 书架内容区有滚动/触摸时回调（全新界面用它让收缩的底部 Dock 重新展开）。
-    /// 手势挂在 ScrollView 内部，不与抽屉手势和滑删手势抢。
-    var onUserInteraction: (() -> Void)? = nil
     /// 下拉更新的结果提示（装配层转给全局 toast）。
     var onToast: ((String) -> Void)? = nil
     var onToggleDisplayMode: (() -> Void)? = nil
@@ -255,7 +244,7 @@ struct BookshelfHomePane<Detail: View, Reader: View>: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
-                if showResumeCard, selectedShelf == .primary, !isEditing,
+                if selectedShelf == .primary, !isEditing,
                    let book = ShelfResumeBook.latest(online: filteredBooks, local: filteredLocalBooks,
                                                      lastReading: LastActualReadingStore.shared.latest) {
                     resumeButton(book)
@@ -308,11 +297,6 @@ struct BookshelfHomePane<Detail: View, Reader: View>: View {
         .frame(width: viewportWidth)
         .bookshelfVerticalBounce()
         .accessibilityIdentifier("bookshelf.scroll")
-        // 内容被滑动/触摸时通知外层：全新界面用它让收缩的底部 Dock 重新展开。
-        // simultaneous 不抢占 ScrollView 自身的滚动手势，也不与抽屉、滑删手势冲突。
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 0).onChanged { _ in onUserInteraction?() }
-        )
         .overlay(alignment: .topTrailing) {
             if let progress = viewModel.catalogRefreshProgress {
                 refreshBanner(progress)
