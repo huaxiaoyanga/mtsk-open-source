@@ -11,6 +11,7 @@ on:
       - codex/diag-a-disable-newui
       - codex/diag-b-newkey
       - codex/diag-c-mainonly
+      - codex/diag-e-screen
   workflow_dispatch:
     inputs:
       ref:

@@ -151,9 +151,17 @@ struct mtskApp: App {
         }
     }
 
+    @StateObject private var diagRouter = DiagRouter.shared
+
     var body: some Scene {
         WindowGroup {
-            RootView(container: container)
+            ZStack {
+                if diagRouter.showDiagnostics {
+                    DiagnosticScreen()
+                } else {
+                    RootView(container: container)
+                }
+            }
                 // 新版只有朱砂一个强调色：系统控件（弹窗按钮、选择器、开关）不再散装蓝。
                 .tint(AppSkinPalette.active.optional(.appTint))
                 .providesWindowMetrics()
