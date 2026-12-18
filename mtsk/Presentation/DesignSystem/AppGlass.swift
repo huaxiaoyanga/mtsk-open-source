@@ -46,7 +46,7 @@ enum LiquidGlassSettings {
 
 /// 给视图加玻璃背景的统一 modifier。所有页面只调 `appGlass`，
 /// 不直接写 `glassEffect`，这样系统版本兜底与开关切换都只改这一处。
-private struct AppGlassShapeModifier<S: Shape>: ViewModifier {
+private struct AppGlassShapeModifier<S: InsettableShape>: ViewModifier {
     let shape: S
     let tint: Color?
     let fallback: Color?
@@ -60,23 +60,19 @@ private struct AppGlassShapeModifier<S: Shape>: ViewModifier {
 
     func body(content: Content) -> some View {
         if enabled {
+            // 原生调用必须与 `#available` 检查在同一个函数体内，
+            // 否则 Swift 不会把可用性上下文传递进子方法。
             if #available(iOS 26.0, *) {
-                nativeGlass(content)
+                if let tint {
+                    content.glassEffect(.regular.tint(tint).interactive(interactive), in: shape)
+                } else {
+                    content.glassEffect(.regular.interactive(interactive), in: shape)
+                }
             } else {
                 simulatedGlass(content)
             }
         } else {
             legacy(content)
-        }
-    }
-
-    /// iOS 26+：系统原生液态玻璃（可带主色、可按压力度）。
-    @ViewBuilder
-    private func nativeGlass(_ content: Content) -> some View {
-        if let tint {
-            content.glassEffect(.regular.tint(tint).interactive(interactive), in: shape)
-        } else {
-            content.glassEffect(.regular.interactive(interactive), in: shape)
         }
     }
 
@@ -123,7 +119,7 @@ extension View {
     ///   - fallback: 关闭玻璃效果时使用的填充色；为 nil 时用超薄材质。
     ///   - interactive: 按下时是否有系统的光效反馈（iOS 26+ 生效）。
     @ViewBuilder
-    func appGlass<S: Shape>(
+    func appGlass<S: InsettableShape>(
         in shape: S,
         tint: Color? = nil,
         fallback: Color? = nil,
@@ -140,13 +136,13 @@ extension View {
     /// 给“已经有自己背景色”的控件叠加一层液态玻璃高光（描边 + 顶部微光 + 柔和投影）。
     /// 不改变控件原本的尺寸、配色和布局；关闭玻璃效果或系统版本过低时完全无痕。
     /// 用于全局设计系统组件（分段控件、搜索栏、图标按钮、卡片等）表面的统一质感提升。
-    func glassHighlight<S: Shape>(in shape: S) -> some View {
+    func glassHighlight<S: InsettableShape>(in shape: S) -> some View {
         modifier(GlassHighlightModifier(shape: shape))
     }
 }
 
 /// `glassHighlight` 的实现：内部自读开关，content 就是被装饰的原视图，不会丢失层级。
-private struct GlassHighlightModifier<S: Shape>: ViewModifier {
+private struct GlassHighlightModifier<S: InsettableShape>: ViewModifier {
     let shape: S
     @AppStorage(LiquidGlassSettings.modeKey) private var modeRaw = LiquidGlassSettings.defaultMode.rawValue
 
