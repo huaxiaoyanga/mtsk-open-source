@@ -55,22 +55,19 @@ struct DiagnosticScreen: View {
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    header
-                    Divider()
-                    keyStateSection
-                    Divider()
-                    actionSection
-                    Divider()
-                    defaultsSection
-                    Divider()
-                    dbSection
-                }
-                .padding(16)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                header
+                Divider()
+                keyStateSection
+                Divider()
+                actionSection
+                Divider()
+                defaultsSection
+                Divider()
+                dbSection
             }
-            .navigationTitle("诊断")
+            .padding(16)
         }
     }
 
@@ -148,7 +145,7 @@ struct DiagnosticScreen: View {
     private func row(_ label: String, _ value: String) -> some View {
         HStack {
             Text(label).font(.caption.monospaced()).frame(width: 190, alignment: .leading)
-            Text(value).font(.caption.monospaced.bold())
+            Text(value).font(.caption.monospaced().bold())
         }
     }
 }
