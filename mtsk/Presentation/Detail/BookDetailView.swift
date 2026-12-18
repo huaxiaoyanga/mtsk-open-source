@@ -889,9 +889,10 @@ struct BookDetailView: View {
                 .foregroundStyle(appearance.primaryActionTextColor)
                 .frame(maxWidth: .infinity)
                 .frame(height: buttonHeight)
-                .background(
-                    RoundedRectangle(cornerRadius: radius, style: .continuous)
-                        .fill(canRead ? Self.inkGreen : Color(.systemGray4))
+                .appGlass(
+                    in: RoundedRectangle(cornerRadius: radius, style: .continuous),
+                    tint: canRead ? Self.inkGreen : nil,
+                    fallback: canRead ? Self.inkGreen : Color(.systemGray4)
                 )
                 .shadow(color: Self.inkGreen.opacity(canRead && appearance.primaryActionGlows ? 0.28 : 0), radius: 12, x: 0, y: 6)
                 .contentShape(Rectangle())
@@ -906,7 +907,7 @@ struct BookDetailView: View {
                         .font(.system(size: 19, weight: flat ? .light : .semibold))
                         .foregroundStyle(viewModel.isInBookshelf ? Self.inkGreen : InkPaper.ink)
                         .frame(width: buttonHeight, height: buttonHeight)
-                        .background(RoundedRectangle(cornerRadius: radius, style: .continuous).fill(flat ? Color.clear : InkPaper.surface))
+                        .appGlass(in: RoundedRectangle(cornerRadius: radius, style: .continuous), fallback: flat ? Color.clear : InkPaper.surface)
                         .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(flat ? InkPaper.outline : InkPaper.hairline, lineWidth: 0.6))
                         .contentShape(Rectangle())
                 }
@@ -930,7 +931,7 @@ struct BookDetailView: View {
                         .font(.system(size: 19, weight: .semibold))
                         .foregroundStyle(InkPaper.ink)
                         .frame(width: buttonHeight, height: buttonHeight)
-                        .background(RoundedRectangle(cornerRadius: radius, style: .continuous).fill(flat ? Color.clear : InkPaper.surface))
+                        .appGlass(in: RoundedRectangle(cornerRadius: radius, style: .continuous), fallback: flat ? Color.clear : InkPaper.surface)
                         .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(flat ? InkPaper.outline : InkPaper.hairline, lineWidth: 0.6))
                 }
                 .buttonStyle(AppPressableButtonStyle())
@@ -945,7 +946,7 @@ struct BookDetailView: View {
                         .font(.system(size: 19, weight: .semibold))
                         .foregroundStyle(InkPaper.ink)
                         .frame(width: appearance.mediaCatalogButtonSize, height: appearance.mediaCatalogButtonSize)
-                        .background(RoundedRectangle(cornerRadius: appearance.mediaCatalogButtonRadius, style: .continuous).fill(flat ? Color.clear : InkPaper.surface))
+                        .appGlass(in: RoundedRectangle(cornerRadius: appearance.mediaCatalogButtonRadius, style: .continuous), fallback: flat ? Color.clear : InkPaper.surface)
                         .overlay(RoundedRectangle(cornerRadius: appearance.mediaCatalogButtonRadius, style: .continuous).strokeBorder(flat ? InkPaper.outline : InkPaper.hairline, lineWidth: 0.6))
                 }
                 .buttonStyle(AppPressableButtonStyle())
@@ -1348,10 +1349,7 @@ struct BookDetailView: View {
                     NavigationLink {
                         catalogDestination(chapterListViewModel)
                     } label: {
-                        detailNavigationRow(
-                            title: "查看所有目录",
-                            subtitle: detail.lastChapterTitle.flatMap { $0.isEmpty ? nil : convertedCatalogText($0) }
-                        )
+                        detailNavigationRow(title: "查看所有目录")
                     }
                     .buttonStyle(AppRowHighlightButtonStyle())
                     .accessibilityIdentifier("detail.catalog.button")
@@ -1364,10 +1362,7 @@ struct BookDetailView: View {
                 Button {
                     isMediaCatalogPresented = true
                 } label: {
-                    detailNavigationRow(
-                        title: "查看所有目录",
-                        subtitle: detail.lastChapterTitle.flatMap { $0.isEmpty ? nil : convertedCatalogText($0) }
-                    )
+                    detailNavigationRow(title: "查看所有目录")
                 }
                 .buttonStyle(AppRowHighlightButtonStyle())
                 .accessibilityIdentifier("detail.catalog.button")
