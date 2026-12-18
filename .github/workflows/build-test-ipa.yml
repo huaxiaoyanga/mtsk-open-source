@@ -9,8 +9,7 @@ on:
     branches:
       - codex/bookshelf-redesign-20261218
       - codex/diag-a-disable-newui
-      - codex/diag-b-newkey
-      - codex/diag-c-mainonly
+      - codex/diag-d-noui
   workflow_dispatch:
     inputs:
       ref:
