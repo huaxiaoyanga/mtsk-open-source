@@ -83,19 +83,46 @@ jobs:
           retention-days: 14
 
       # 出包之后的诊断：冷启动冒烟，白屏/启动即崩会被这条测试抓住并留下截图。
-      # 失败不影响上面已上传的 IPA 产物。
+      # IPA 已在此前上传，所以冒烟失败不会丢产物；但失败会让整个 run 变红，
+      # 不再用 continue-on-error 把「没跑起来」伪装成「冒烟通过」。
       - name: List available simulator runtimes
         if: always()
         run: |
           xcrun simctl list runtimes available
           xcrun simctl list devices available | head -30
 
-      - name: Run launch smoke test (white screen guard)
+      # 模拟器列表随 runner 镜像变化（例如 iPhone 16 Pro 在新镜像里已经不存在），
+      # 所以按当前可用的 iOS 26+ runtime 动态挑一台，避免 xcodebuild 找不到设备直接退出。
+      - name: Pick an available iOS 26+ simulator
+        id: sim
         if: always()
-        continue-on-error: true
+        run: |
+          set -euo pipefail
+          UDID=$(xcrun simctl list devices available --json | python3 -c '
+          import json, re, sys
+          data = json.load(sys.stdin)
+          candidates = []
+          for runtime, devices in data.get("devices", {}).items():
+              m = re.search(r"iOS-(\d+)-", runtime)
+              if not m or int(m.group(1)) < 26:
+                  continue
+              for d in devices:
+                  if d.get("isAvailable", True) and d["name"].startswith("iPhone"):
+                      candidates.append((d["name"], d["udid"], runtime))
+          if not candidates:
+              sys.exit(1)
+          preferred = next((c for c in candidates if c[0] == "iPhone 17 Pro"), candidates[0])
+          print(preferred[1])
+          ')
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+          echo "Selected simulator UDID: $UDID"
+
+      - name: Run launch smoke test (white screen guard)
+        if: always() && steps.sim.outputs.udid != ''
         run: |
           set -o pipefail
-          DEST='platform=iOS Simulator,name=iPhone 16 Pro'
+          DEST="platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}"
+          echo "DEST=$DEST"
           xcodebuild test -project mtsk.xcodeproj -scheme mtsk \
             -configuration Debug \
             -destination "$DEST" \
