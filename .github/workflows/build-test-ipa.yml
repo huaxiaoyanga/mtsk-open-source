@@ -87,7 +87,11 @@ jobs:
           retention-days: 7
 
   build:
-    runs-on: macos-26-intel
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-26-intel, macos-26, xcode-27, macos-15-intel, macos-15]
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
 
@@ -120,7 +124,7 @@ jobs:
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: mtsk-ios16-unsigned
+          name: mtsk-ios16-unsigned-${{ matrix.runner }}
           path: ${{ runner.temp }}/mtsk-unsigned.ipa
           if-no-files-found: error
           retention-days: 14
