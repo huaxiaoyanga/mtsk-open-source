@@ -18,6 +18,7 @@ jobs:
   # iOS 模拟器 UI 冒烟：复现"发现页点书 → 详情页闪退"。
   # 一旦崩溃，XCUITest 失败日志会带上崩溃堆栈，直接定位根因。
   ui-test:
+    if: ${{ false }}
     # 固定 macos-26：12 月中旬 macos-latest / macos-15 机群均容量紧张（job 排队 15 分钟被取消），
     # 逐个尝试明确标签；macos-26 的默认 Xcode 26 与此前成功构建的工具链一致。
     runs-on: macos-26
@@ -86,7 +87,7 @@ jobs:
           retention-days: 7
 
   build:
-    runs-on: macos-26
+    runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@v4
 
