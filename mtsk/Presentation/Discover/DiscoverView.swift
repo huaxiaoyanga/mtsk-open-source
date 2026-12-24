@@ -20,6 +20,8 @@ struct DiscoverView: View {
     @State private var isCategoriesExpanded = false
     @State private var expandedCategoryDimensions: Set<String> = []
     @State private var isControlsSheetPresented = false
+    /// 发现页顶部「推荐 / 发现」分段入口；默认留在原发现内容，点「推荐」进入端侧推荐页。
+    @State private var showsRecommendations = false
     @State private var pendingExploreControl: ExploreControlSelection?
     @State private var sourceSheetAlias: String?
     @State private var sourceSheetUsesDiscoverResume = false
@@ -148,6 +150,14 @@ struct DiscoverView: View {
 
     private var discoverContent: some View {
         VStack(alignment: .leading, spacing: 0) {
+            discoverSectionSwitcher
+            if showsRecommendations {
+                RecommendedBooksView(
+                    discoverViewModel: viewModel,
+                    container: container,
+                    onSelectBook: onSelectBook
+                )
+            } else {
             sourceActionBar
             XBSCommunityEntryBar(alias: viewModel.selectedSource?.alias, onSelectBook: onSelectBook)
             if let notice = visibleExploreControlNotice {
@@ -199,7 +209,47 @@ struct DiscoverView: View {
                 }
                 bookFeed
             }
+            }
         }
+    }
+
+    /// 发现页顶部的「推荐 / 发现」分段入口：不占底部 Dock，不影响书架与已有分类/榜单逻辑。
+    private var discoverSectionSwitcher: some View {
+        let tabs: [(id: String, isRecommendation: Bool)] = [
+            ("normal", false),
+            ("recommendations", true)
+        ]
+        return HStack(spacing: 0) {
+            ForEach(tabs, id: \.id) { tab in
+                Button {
+                    AppHaptics.selection()
+                    showsRecommendations = tab.isRecommendation
+                } label: {
+                    VStack(spacing: 5) {
+                        HStack(spacing: 4) {
+                            if tab.isRecommendation {
+                                Image(systemName: "sparkles")
+                                    .font(.system(size: 12, weight: .semibold))
+                            }
+                            Text(tab.isRecommendation ? String(localized: "推荐") : String(localized: "发现"))
+                                .appFont(size: 15)
+                        }
+                        .foregroundStyle(showsRecommendations == tab.isRecommendation ? accent : Color.primary)
+                        Capsule()
+                            .fill(accent)
+                            .frame(width: 24, height: 3)
+                            .opacity(showsRecommendations == tab.isRecommendation ? 1 : 0)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 38)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(showsRecommendations == tab.isRecommendation ? .isSelected : [])
+                .accessibilityIdentifier("discover.tab.\(tab.id)")
+            }
+        }
+        .padding(.horizontal, AppSpacing.standard)
+        .padding(.top, 6)
     }
 
     private var canBrowseCollections: Bool {
